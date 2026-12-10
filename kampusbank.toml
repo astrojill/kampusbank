@@ -1,0 +1,27 @@
+# Configuration de l'application KampusBank (EC7).
+# Toutes les valeurs "variables" sont ici : aucune n'est écrite en dur dans le code.
+
+[persistance]
+# Type de stockage : seul "json" est disponible.
+type = "json"
+# Chemin du fichier de données, relatif au dossier de ce fichier de configuration.
+fichier_donnees = "donnees/kampusbank.json"
+
+[securite]
+# RG3 : nombre d'échecs de connexion consécutifs avant blocage.
+max_echecs_connexion = 5
+# RG3 : durée du blocage, en minutes.
+duree_blocage_minutes = 15
+# Coût du hachage bcrypt (plus il est grand, plus le hachage est lent et sûr).
+cout_bcrypt = 12
+
+[admin_initial]
+# Administrateur créé automatiquement au premier lancement.
+# Son mot de passe est haché avant d'être enregistré (RG1).
+nom = "Admin"
+prenom = "Kampus"
+email = "admin@kampusbank.fr"
+telephone = "0100000000"
+adresse = "1 rue de la Banque, 75001 Paris"
+date_naissance = 1980-01-01
+mot_de_passe = "Admin1234"

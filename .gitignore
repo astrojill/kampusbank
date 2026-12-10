@@ -1,0 +1,12 @@
+# Environnement virtuel
+.venv/
+
+# Fichiers générés par Python et les outils
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Données de l'application (générées à l'exécution)
+donnees/
