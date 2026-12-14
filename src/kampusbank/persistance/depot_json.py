@@ -3,8 +3,9 @@
 Toutes les données tiennent dans un seul fichier JSON :
 
     {
-      "compteurs": {"utilisateurs": 3},
-      "utilisateurs": [ {"id": 1, "nom": "...", ...}, ... ]
+      "compteurs": {"utilisateurs": 3, "comptes": 5},
+      "utilisateurs": [ {"id": 1, "nom": "...", ...}, ... ],
+      "comptes": [ {"id": 1, "type": "LIVRET_A", "solde": "150.00", ...}, ... ]
     }
 
 Fonctionnement :
@@ -18,15 +19,17 @@ C'est le SEUL endroit du projet qui importe le module json (EC1).
 
 import json
 from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
+from kampusbank.domaine.compte import CompteBancaire, StatutCompte
 from kampusbank.domaine.exceptions import KampusBankError, PersistanceError
 from kampusbank.domaine.utilisateur import User
 from kampusbank.persistance.depot import Depot
 
 # Listes d'objets enregistrées dans le fichier (d'autres s'ajouteront aux étapes suivantes)
-COLLECTIONS = ("utilisateurs",)
+COLLECTIONS = ("utilisateurs", "comptes")
 
 
 class DepotJson(Depot):
@@ -111,22 +114,67 @@ class DepotJson(Depot):
 
     def enregistrer_utilisateur(self, utilisateur: User) -> None:
         """Ajoute l'utilisateur, ou le met à jour s'il existe déjà (même id)."""
-        liste: list[dict[str, Any]] = self._donnees["utilisateurs"]
-        nouvelles_donnees = _utilisateur_vers_dict(utilisateur)
-        for position, donnees in enumerate(liste):
-            if donnees["id"] == utilisateur.id:
-                liste[position] = nouvelles_donnees
-                break
-        else:  # la boucle s'est terminée sans "break" : c'est un nouvel utilisateur
-            liste.append(nouvelles_donnees)
+        self._ajouter_ou_remplacer("utilisateurs", _utilisateur_vers_dict(utilisateur))
         self._sauvegarder()
 
     def supprimer_utilisateur(self, id_utilisateur: int) -> None:
         """Supprime l'utilisateur ayant cet identifiant (s'il existe)."""
-        self._donnees["utilisateurs"] = [
-            d for d in self._donnees["utilisateurs"] if d["id"] != id_utilisateur
-        ]
+        self._retirer("utilisateurs", id_utilisateur)
         self._sauvegarder()
+
+    # --- Comptes bancaires ------------------------------------------------------
+
+    def lister_comptes(self) -> list[CompteBancaire]:
+        """Renvoie tous les comptes, triés par identifiant."""
+        comptes = [_dict_vers_compte(d) for d in self._donnees["comptes"]]
+        return sorted(comptes, key=lambda compte: compte.id)
+
+    def lister_comptes_du_client(self, proprietaire_id: int) -> list[CompteBancaire]:
+        """Renvoie les comptes d'un client, triés par identifiant."""
+        return [c for c in self.lister_comptes() if c.proprietaire_id == proprietaire_id]
+
+    def trouver_compte(self, id_compte: int) -> CompteBancaire | None:
+        """Renvoie le compte ayant cet identifiant, ou None."""
+        for donnees in self._donnees["comptes"]:
+            if donnees["id"] == id_compte:
+                return _dict_vers_compte(donnees)
+        return None
+
+    def trouver_compte_par_iban(self, iban: str) -> CompteBancaire | None:
+        """Renvoie le compte ayant cet IBAN, ou None."""
+        for donnees in self._donnees["comptes"]:
+            if donnees["iban"] == iban:
+                return _dict_vers_compte(donnees)
+        return None
+
+    def nouvel_id_compte(self) -> int:
+        """Réserve et renvoie un identifiant de compte jamais utilisé."""
+        return self._nouvel_id("comptes")
+
+    def enregistrer_compte(self, compte: CompteBancaire) -> None:
+        """Ajoute le compte, ou le met à jour s'il existe déjà (même id)."""
+        self._ajouter_ou_remplacer("comptes", _compte_vers_dict(compte))
+        self._sauvegarder()
+
+    def supprimer_compte(self, id_compte: int) -> None:
+        """Supprime le compte ayant cet identifiant (s'il existe)."""
+        self._retirer("comptes", id_compte)
+        self._sauvegarder()
+
+    # --- Outils communs à toutes les collections ----------------------------------
+
+    def _ajouter_ou_remplacer(self, collection: str, nouvelles_donnees: dict[str, Any]) -> None:
+        """Remplace l'élément de même id dans la collection, ou l'ajoute à la fin."""
+        liste: list[dict[str, Any]] = self._donnees[collection]
+        for position, donnees in enumerate(liste):
+            if donnees["id"] == nouvelles_donnees["id"]:
+                liste[position] = nouvelles_donnees
+                return
+        liste.append(nouvelles_donnees)
+
+    def _retirer(self, collection: str, identifiant: int) -> None:
+        """Retire de la collection l'élément ayant cet identifiant."""
+        self._donnees[collection] = [d for d in self._donnees[collection] if d["id"] != identifiant]
 
 
 # --- Conversions objet <-> dictionnaire JSON -----------------------------------
@@ -170,3 +218,40 @@ def _dict_vers_utilisateur(donnees: dict[str, Any]) -> User:
         )
     except (KeyError, ValueError, TypeError, KampusBankError) as erreur:
         raise PersistanceError(f"Utilisateur mal enregistré dans le fichier : {erreur}") from None
+
+
+def _compte_vers_dict(compte: CompteBancaire) -> dict[str, Any]:
+    """Transforme un compte en dictionnaire enregistrable en JSON.
+
+    Le solde est écrit sous forme de texte ("150.00") : un nombre JSON serait
+    relu comme un float, et on perdrait la précision du Decimal.
+    """
+    return {
+        "id": compte.id,
+        "proprietaire_id": compte.proprietaire_id,
+        "iban": compte.iban,
+        "type": compte.type,
+        "solde": str(compte.solde),
+        "statut": compte.statut.value,
+        "date_creation": compte.date_creation.isoformat(),
+    }
+
+
+def _dict_vers_compte(donnees: dict[str, Any]) -> CompteBancaire:
+    """Reconstruit un compte à partir d'un dictionnaire lu dans le fichier JSON.
+
+    Le champ "type" indique quelle sous-classe créer (CompteCourant, LivretA...).
+    On la retrouve dans le registre des types : pas de if/elif sur le type (EC2).
+    """
+    try:
+        classe = CompteBancaire.classe_du_type(donnees["type"])
+        return classe(
+            id=donnees["id"],
+            proprietaire_id=donnees["proprietaire_id"],
+            iban=donnees["iban"],
+            date_creation=datetime.fromisoformat(donnees["date_creation"]),
+            solde=Decimal(donnees["solde"]),
+            statut=StatutCompte(donnees["statut"]),
+        )
+    except (KeyError, ValueError, TypeError, InvalidOperation, KampusBankError) as erreur:
+        raise PersistanceError(f"Compte mal enregistré dans le fichier : {erreur}") from None

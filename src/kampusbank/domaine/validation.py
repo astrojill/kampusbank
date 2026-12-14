@@ -1,6 +1,7 @@
 """Validation centralisée des données (EC5).
 
-Les règles RG14 à RG17 sont écrites UNE SEULE FOIS, ici. Elles sont réutilisées
+Les règles RG14 à RG17 (et le format d'IBAN de la RG4) sont écrites UNE SEULE
+FOIS, ici. Elles sont réutilisées
 par l'inscription, la modification de profil et les opérations bancaires :
 pas de copier-coller.
 
@@ -18,16 +19,21 @@ from kampusbank.domaine.exceptions import (
     ChampObligatoireError,
     DateNaissanceInvalideError,
     EmailInvalideError,
+    IbanInvalideError,
     MontantInvalideError,
     MotDePasseInvalideError,
     TelephoneInvalideError,
 )
+from kampusbank.domaine.iban import formater_iban
 
 # Format d'email simple : texte@domaine.extension
 MOTIF_EMAIL = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$")
 
 # Exactement 10 chiffres de 0 à 9
 MOTIF_TELEPHONE = re.compile(r"^[0-9]{10}$")
+
+# IBAN sans tirets ni espaces : FR76KPBK suivi de 19 chiffres
+MOTIF_IBAN_COMPACT = re.compile(r"^FR76KPBK[0-9]{19}$")
 
 LONGUEUR_MIN_MOT_DE_PASSE = 8
 # bcrypt ne prend en compte que les 72 premiers octets d'un mot de passe
@@ -64,6 +70,20 @@ def valider_telephone(telephone: str) -> str:
     if not MOTIF_TELEPHONE.match(telephone_propre):
         raise TelephoneInvalideError("Le téléphone doit contenir exactement 10 chiffres.")
     return telephone_propre
+
+
+def valider_iban(iban: str) -> str:
+    """RG4 : vérifie le format d'un IBAN saisi et le renvoie au format officiel.
+
+    On accepte une saisie en minuscules, avec ou sans tirets ou espaces :
+    "fr76 kpbk 1234..." devient "FR76-KPBK-1234-...".
+    """
+    compact = iban.strip().upper().replace("-", "").replace(" ", "")
+    if not MOTIF_IBAN_COMPACT.match(compact):
+        raise IbanInvalideError(
+            f"L'IBAN « {iban} » n'a pas le format FR76-KPBK-XXXX-XXXX-XXXX-XXXX-XXX."
+        )
+    return formater_iban(compact[len("FR76KPBK") :])
 
 
 def valider_mot_de_passe(mot_de_passe: str) -> str:

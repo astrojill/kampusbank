@@ -1,6 +1,5 @@
 """Service d'authentification : inscription, connexion, déconnexion (RG1 à RG3)."""
 
-from collections.abc import Callable
 from datetime import date, datetime, timedelta
 
 from kampusbank.config.configuration import ConfigAdminInitial, ConfigSecurite
@@ -10,12 +9,8 @@ from kampusbank.domaine.validation import valider_mot_de_passe
 from kampusbank.persistance.depot import Depot
 from kampusbank.service.controles import verifier_email_disponible
 from kampusbank.service.hachage import HacheurMotDePasse
+from kampusbank.service.horloge import Horloge
 from kampusbank.service.session import Session
-
-# Une horloge est une fonction sans paramètre qui renvoie la date et l'heure
-# actuelles. En vrai, c'est datetime.now ; dans les tests, une fausse horloge
-# permet de "faire avancer le temps" pour tester le blocage de 15 minutes.
-Horloge = Callable[[], datetime]
 
 # Même message pour un email inconnu et un mauvais mot de passe : on ne
 # révèle pas à un pirate quels emails sont inscrits.

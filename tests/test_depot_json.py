@@ -1,10 +1,12 @@
 """Tests du dépôt JSON (EC6). Tout se passe dans un dossier temporaire (EC9)."""
 
 from datetime import datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
+from kampusbank.domaine.compte import LivretA, StatutCompte
 from kampusbank.domaine.exceptions import PersistanceError
 from kampusbank.domaine.utilisateur import User
 from kampusbank.persistance.depot import Depot
@@ -124,3 +126,77 @@ def test_utilisateur_mal_enregistre(fichier_donnees: Path) -> None:
     depot = DepotJson(fichier_donnees)
     with pytest.raises(PersistanceError):
         depot.lister_utilisateurs()
+
+
+# --- Comptes bancaires ------------------------------------------------------------------
+
+IBAN_TEST = "FR76-KPBK-1111-2222-3333-4444-555"
+
+
+def nouveau_livret(depot: DepotJson, proprietaire_id: int = 1) -> LivretA:
+    """Crée un Livret A avec 150 € (non enregistré)."""
+    livret = LivretA(
+        id=depot.nouvel_id_compte(),
+        proprietaire_id=proprietaire_id,
+        iban=IBAN_TEST,
+        date_creation=datetime(2026, 12, 10, 14, 0),
+    )
+    livret.crediter(Decimal("150.00"))
+    return livret
+
+
+def test_compte_relu_a_l_identique(depot: DepotJson, fichier_donnees: Path) -> None:
+    livret = nouveau_livret(depot)
+    livret.bloquer()
+    depot.enregistrer_compte(livret)
+
+    relu = DepotJson(fichier_donnees).trouver_compte(livret.id)
+
+    assert isinstance(relu, LivretA)  # la bonne sous-classe est recréée (EC2)
+    assert relu.solde == Decimal("150.00")
+    assert relu.statut is StatutCompte.BLOQUE
+    assert relu.date_creation == datetime(2026, 12, 10, 14, 0)
+
+
+def test_solde_enregistre_en_texte_pour_garder_la_precision(
+    depot: DepotJson, fichier_donnees: Path
+) -> None:
+    depot.enregistrer_compte(nouveau_livret(depot))
+    assert '"solde": "150.00"' in fichier_donnees.read_text(encoding="utf-8")
+
+
+def test_trouver_un_compte_par_iban(depot: DepotJson) -> None:
+    livret = nouveau_livret(depot)
+    depot.enregistrer_compte(livret)
+    trouve = depot.trouver_compte_par_iban(IBAN_TEST)
+    assert trouve is not None
+    assert trouve.id == livret.id
+    assert depot.trouver_compte_par_iban("FR76-KPBK-0000-0000-0000-0000-000") is None
+
+
+def test_comptes_d_un_client(depot: DepotJson) -> None:
+    depot.enregistrer_compte(nouveau_livret(depot, proprietaire_id=1))
+    assert len(depot.lister_comptes_du_client(1)) == 1
+    assert depot.lister_comptes_du_client(2) == []
+
+
+def test_type_de_compte_inconnu_dans_le_fichier(fichier_donnees: Path) -> None:
+    fichier_donnees.parent.mkdir(parents=True)
+    fichier_donnees.write_text(
+        '{"comptes": [{"id": 1, "type": "INCONNU", "proprietaire_id": 1, "iban": "x",'
+        ' "solde": "0", "statut": "ACTIF", "date_creation": "2026-01-01T00:00:00"}]}',
+        encoding="utf-8",
+    )
+    with pytest.raises(PersistanceError):
+        DepotJson(fichier_donnees).lister_comptes()
+
+
+def test_fichier_d_une_ancienne_version_sans_comptes(fichier_donnees: Path) -> None:
+    """Un fichier créé à l'étape 2 (sans "comptes") doit se relire sans erreur."""
+    fichier_donnees.parent.mkdir(parents=True)
+    fichier_donnees.write_text(
+        '{"compteurs": {"utilisateurs": 0}, "utilisateurs": []}', encoding="utf-8"
+    )
+    depot = DepotJson(fichier_donnees)
+    assert depot.lister_comptes() == []
+    assert depot.nouvel_id_compte() == 1

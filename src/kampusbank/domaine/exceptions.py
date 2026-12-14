@@ -53,6 +53,14 @@ class MontantInvalideError(DonneeInvalideError):
     """RG17 : le montant n'est pas un nombre positif à 2 décimales au maximum."""
 
 
+class IbanInvalideError(DonneeInvalideError):
+    """RG4 : l'IBAN n'a pas le format FR76-KPBK-XXXX-XXXX-XXXX-XXXX-XXX."""
+
+
+class TypeCompteInconnuError(DonneeInvalideError):
+    """Le type de compte demandé n'existe pas."""
+
+
 # --- Authentification et accès (RG2, RG3) ----------------------------------
 
 
@@ -93,6 +101,10 @@ class SoldeInsuffisantError(KampusBankError):
 
 class OperationInvalideError(KampusBankError):
     """L'opération ne respecte pas une règle (montant minimum, plafond...)."""
+
+
+class PlafondCompteDepasseError(OperationInvalideError):
+    """Le solde dépasserait le plafond autorisé pour ce type de compte."""
 
 
 class AnnulationImpossibleError(KampusBankError):

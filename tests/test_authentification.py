@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from kampusbank.config.configuration import ConfigAdminInitial, ConfigSecurite
+from kampusbank.config.configuration import ConfigSecurite
 from kampusbank.domaine.exceptions import (
     AccesRefuseError,
     AuthentificationError,
@@ -20,17 +20,7 @@ from kampusbank.persistance.depot_json import DepotJson
 from kampusbank.service.authentification import ServiceAuthentification
 from kampusbank.service.hachage import HacheurMotDePasse
 from kampusbank.service.session import Session
-from tests.conftest import MOT_DE_PASSE_ALICE, HorlogeFactice
-
-CONFIG_ADMIN = ConfigAdminInitial(
-    nom="Admin",
-    prenom="Kampus",
-    email="admin@kampusbank.fr",
-    telephone="0100000000",
-    adresse="1 rue de la Banque",
-    date_naissance=date(1980, 1, 1),
-    mot_de_passe="Admin1234",
-)
+from tests.conftest import CONFIG_ADMIN, MOT_DE_PASSE_ALICE, HorlogeFactice
 
 
 def inscrire_bob(service: ServiceAuthentification, **modifications: str) -> User:

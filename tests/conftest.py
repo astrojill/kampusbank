@@ -7,20 +7,32 @@ le dépôt écrit dans un dossier temporaire (``tmp_path``), jamais dans le vrai
 fichier de données (EC9).
 """
 
+import random
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
-from kampusbank.config.configuration import ConfigSecurite
+from kampusbank.config.configuration import ConfigAdminInitial, ConfigSecurite
 from kampusbank.domaine.utilisateur import User
 from kampusbank.persistance.depot_json import DepotJson
 from kampusbank.service.authentification import ServiceAuthentification
+from kampusbank.service.comptes import ServiceComptes
 from kampusbank.service.hachage import HacheurMotDePasse
 from kampusbank.service.profil import ServiceProfil
 from kampusbank.service.session import Session
 
 MOT_DE_PASSE_ALICE = "Secret123"
+
+CONFIG_ADMIN = ConfigAdminInitial(
+    nom="Admin",
+    prenom="Kampus",
+    email="admin@kampusbank.fr",
+    telephone="0100000000",
+    adresse="1 rue de la Banque",
+    date_naissance=date(1980, 1, 1),
+    mot_de_passe="Admin1234",
+)
 
 
 class HorlogeFactice:
@@ -130,3 +142,23 @@ def alice(service_auth: ServiceAuthentification) -> User:
 def alice_connectee(service_auth: ServiceAuthentification, alice: User) -> User:
     """Alice, inscrite et connectée."""
     return service_auth.connecter(alice.email, MOT_DE_PASSE_ALICE)
+
+
+@pytest.fixture
+def service_comptes(depot: DepotJson, session: Session, horloge: HorlogeFactice) -> ServiceComptes:
+    """Service des comptes, avec un générateur aléatoire prévisible (graine 0)."""
+    return ServiceComptes(depot, session, random.Random(0), horloge)
+
+
+@pytest.fixture
+def admin(service_auth: ServiceAuthentification, depot: DepotJson) -> User:
+    """L'administrateur initial, créé dans le dépôt (non connecté)."""
+    service_auth.initialiser_admin(CONFIG_ADMIN)
+    utilisateur = depot.trouver_utilisateur_par_email(CONFIG_ADMIN.email)
+    assert utilisateur is not None
+    return utilisateur
+
+
+def connecter_admin(service: ServiceAuthentification) -> User:
+    """Connecte l'administrateur (il doit avoir été créé avec la fixture ``admin``)."""
+    return service.connecter(CONFIG_ADMIN.email, CONFIG_ADMIN.mot_de_passe)
