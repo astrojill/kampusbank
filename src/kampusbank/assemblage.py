@@ -1,0 +1,57 @@
+"""Module d'assemblage : fabrique tous les objets de l'application et les relie.
+
+C'est notre "mini-conteneur" d'injection de dépendances, écrit à la main :
+- chaque classe reçoit ses dépendances par son constructeur ;
+- ce module est le SEUL endroit qui décide quelle implémentation utiliser
+  (par exemple DepotJson plutôt qu'un autre Depot), d'après la configuration.
+
+Pour ajouter une persistance MySQL, il suffirait d'ajouter un cas dans
+``creer_depot`` : aucun service ne changerait (EC6).
+"""
+
+from dataclasses import dataclass
+
+from kampusbank.config.configuration import ConfigPersistance, Configuration
+from kampusbank.domaine.exceptions import ConfigurationError
+from kampusbank.persistance.depot import Depot
+from kampusbank.persistance.depot_json import DepotJson
+from kampusbank.service.authentification import ServiceAuthentification
+from kampusbank.service.hachage import HacheurMotDePasse
+from kampusbank.service.profil import ServiceProfil
+from kampusbank.service.session import Session
+
+
+@dataclass
+class Application:
+    """Regroupe les services prêts à l'emploi, utilisés par l'interface."""
+
+    configuration: Configuration
+    session: Session
+    authentification: ServiceAuthentification
+    profil: ServiceProfil
+
+
+def creer_depot(config: ConfigPersistance) -> Depot:
+    """Choisit l'implémentation du dépôt selon la configuration."""
+    if config.type == "json":
+        return DepotJson(config.fichier_donnees)
+    raise ConfigurationError(f"Type de persistance inconnu : « {config.type} ».")
+
+
+def construire_application(configuration: Configuration) -> Application:
+    """Crée tous les objets de l'application et les relie entre eux."""
+    depot = creer_depot(configuration.persistance)
+    hacheur = HacheurMotDePasse(cout=configuration.securite.cout_bcrypt)
+    session = Session()  # une seule session, partagée par tous les services
+
+    authentification = ServiceAuthentification(depot, hacheur, session, configuration.securite)
+    profil = ServiceProfil(depot, hacheur, session)
+
+    authentification.initialiser_admin(configuration.admin_initial)
+
+    return Application(
+        configuration=configuration,
+        session=session,
+        authentification=authentification,
+        profil=profil,
+    )

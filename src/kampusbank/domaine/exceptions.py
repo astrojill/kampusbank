@@ -8,6 +8,7 @@ Elles sont regroupées par famille :
 - données invalides (RG14 à RG17) ;
 - authentification et accès (RG2, RG3) ;
 - comptes et opérations (RG6 à RG13) ;
+- persistance (EC6) ;
 - configuration (EC7).
 Les familles d'opérations sont utilisées à partir des étapes suivantes.
 """
@@ -96,6 +97,13 @@ class OperationInvalideError(KampusBankError):
 
 class AnnulationImpossibleError(KampusBankError):
     """RG13 : il n'y a aucune opération à annuler sur ce compte."""
+
+
+# --- Persistance (EC6) ------------------------------------------------------
+
+
+class PersistanceError(KampusBankError):
+    """Le fichier de données est illisible ou abîmé."""
 
 
 # --- Configuration (EC7) ----------------------------------------------------

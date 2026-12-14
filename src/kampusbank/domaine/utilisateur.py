@@ -1,6 +1,6 @@
 """Classe User : un utilisateur de KampusBank (client ou administrateur)."""
 
-from datetime import date
+from datetime import date, datetime, timedelta
 
 from kampusbank.domaine.validation import (
     valider_date_naissance,
@@ -21,6 +21,9 @@ class User:
     Le mot de passe n'est JAMAIS stocké en clair : l'objet ne connaît que son
     hachage bcrypt (RG1). Le hachage est fait par le service, avant de créer
     l'objet.
+
+    RG3 : l'utilisateur retient son nombre d'échecs de connexion consécutifs et,
+    s'il est bloqué, la date de fin du blocage.
     """
 
     def __init__(
@@ -34,9 +37,13 @@ class User:
         date_naissance: date,
         mot_de_passe_hash: str,
         admin: bool = False,
+        echecs_connexion: int = 0,
+        bloque_jusqu_a: datetime | None = None,
     ) -> None:
         self._id = id
         self._admin = admin
+        self._echecs_connexion = echecs_connexion
+        self._bloque_jusqu_a = bloque_jusqu_a
         self._mot_de_passe_hash = valider_texte_obligatoire(mot_de_passe_hash, "mot de passe")
         # Les affectations ci-dessous passent par les setters, donc par la validation.
         self.nom = nom
@@ -62,6 +69,16 @@ class User:
     def mot_de_passe_hash(self) -> str:
         """Hachage bcrypt du mot de passe (jamais le mot de passe en clair)."""
         return self._mot_de_passe_hash
+
+    @property
+    def echecs_connexion(self) -> int:
+        """RG3 : nombre d'échecs de connexion consécutifs."""
+        return self._echecs_connexion
+
+    @property
+    def bloque_jusqu_a(self) -> datetime | None:
+        """RG3 : date de fin du blocage, ou None si l'utilisateur n'a jamais été bloqué."""
+        return self._bloque_jusqu_a
 
     @property
     def nom_complet(self) -> str:
@@ -125,6 +142,29 @@ class User:
         self._date_naissance = valider_date_naissance(valeur)
 
     # --- Méthodes ------------------------------------------------------------
+
+    def est_bloque(self, maintenant: datetime) -> bool:
+        """RG3 : renvoie True si l'utilisateur est encore bloqué à l'instant donné."""
+        return self._bloque_jusqu_a is not None and maintenant < self._bloque_jusqu_a
+
+    def enregistrer_echec_connexion(
+        self, maintenant: datetime, max_echecs: int, duree_blocage: timedelta
+    ) -> None:
+        """RG3 : compte un échec de connexion et bloque l'utilisateur au seuil.
+
+        Le seuil et la durée viennent de la configuration (EC7). Au moment du
+        blocage, le compteur repart à 0 : après le blocage, l'utilisateur a de
+        nouveau droit à ``max_echecs`` essais.
+        """
+        self._echecs_connexion += 1
+        if self._echecs_connexion >= max_echecs:
+            self._bloque_jusqu_a = maintenant + duree_blocage
+            self._echecs_connexion = 0
+
+    def reinitialiser_echecs_connexion(self) -> None:
+        """RG3 : après une connexion réussie, les échecs sont oubliés."""
+        self._echecs_connexion = 0
+        self._bloque_jusqu_a = None
 
     def changer_mot_de_passe_hash(self, nouveau_hash: str) -> None:
         """Remplace le hachage du mot de passe (le hachage est fait par le service)."""
