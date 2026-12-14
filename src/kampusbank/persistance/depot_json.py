@@ -3,9 +3,10 @@
 Toutes les données tiennent dans un seul fichier JSON :
 
     {
-      "compteurs": {"utilisateurs": 3, "comptes": 5},
+      "compteurs": {"utilisateurs": 3, "comptes": 5, "transactions": 12},
       "utilisateurs": [ {"id": 1, "nom": "...", ...}, ... ],
-      "comptes": [ {"id": 1, "type": "LIVRET_A", "solde": "150.00", ...}, ... ]
+      "comptes": [ {"id": 1, "type": "LIVRET_A", "solde": "150.00", ...}, ... ],
+      "transactions": [ {"id": 1, "type": "DEPOT", "montant": "150.00", ...}, ... ]
     }
 
 Fonctionnement :
@@ -17,6 +18,7 @@ Fonctionnement :
 C'est le SEUL endroit du projet qui importe le module json (EC1).
 """
 
+import copy
 import json
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -25,11 +27,12 @@ from typing import Any
 
 from kampusbank.domaine.compte import CompteBancaire, StatutCompte
 from kampusbank.domaine.exceptions import KampusBankError, PersistanceError
+from kampusbank.domaine.transaction import Transaction, TypeTransaction
 from kampusbank.domaine.utilisateur import User
 from kampusbank.persistance.depot import Depot
 
 # Listes d'objets enregistrées dans le fichier (d'autres s'ajouteront aux étapes suivantes)
-COLLECTIONS = ("utilisateurs", "comptes")
+COLLECTIONS = ("utilisateurs", "comptes", "transactions")
 
 
 class DepotJson(Depot):
@@ -161,6 +164,37 @@ class DepotJson(Depot):
         self._retirer("comptes", id_compte)
         self._sauvegarder()
 
+    # --- Transactions -------------------------------------------------------------
+
+    def lister_transactions(self) -> list[Transaction]:
+        """Renvoie toutes les transactions, triées par identifiant (ordre chronologique)."""
+        transactions = [_dict_vers_transaction(d) for d in self._donnees["transactions"]]
+        return sorted(transactions, key=lambda transaction: transaction.id)
+
+    def nouvel_id_transaction(self) -> int:
+        """Réserve et renvoie un identifiant de transaction jamais utilisé."""
+        return self._nouvel_id("transactions")
+
+    def enregistrer_operation(
+        self, comptes: list[CompteBancaire], transactions: list[Transaction]
+    ) -> None:
+        """Enregistre d'un seul coup des comptes modifiés et de nouvelles transactions (RG11).
+
+        On garde une copie des données avant de les modifier. Si l'écriture du
+        fichier échoue, on remet la copie en place : en mémoire comme sur le
+        disque, c'est tout ou rien.
+        """
+        avant = copy.deepcopy(self._donnees)
+        try:
+            for compte in comptes:
+                self._ajouter_ou_remplacer("comptes", _compte_vers_dict(compte))
+            for transaction in transactions:
+                self._ajouter_ou_remplacer("transactions", _transaction_vers_dict(transaction))
+            self._sauvegarder()
+        except OSError as erreur:
+            self._donnees = avant
+            raise PersistanceError(f"Enregistrement impossible : {erreur}") from None
+
     # --- Outils communs à toutes les collections ----------------------------------
 
     def _ajouter_ou_remplacer(self, collection: str, nouvelles_donnees: dict[str, Any]) -> None:
@@ -255,3 +289,32 @@ def _dict_vers_compte(donnees: dict[str, Any]) -> CompteBancaire:
         )
     except (KeyError, ValueError, TypeError, InvalidOperation, KampusBankError) as erreur:
         raise PersistanceError(f"Compte mal enregistré dans le fichier : {erreur}") from None
+
+
+def _transaction_vers_dict(transaction: Transaction) -> dict[str, Any]:
+    """Transforme une transaction en dictionnaire enregistrable en JSON."""
+    return {
+        "id": transaction.id,
+        "compte_source_id": transaction.compte_source_id,
+        "compte_destinataire_id": transaction.compte_destinataire_id,
+        "type": transaction.type.value,
+        "montant": str(transaction.montant),
+        "libelle": transaction.libelle,
+        "date": transaction.date.isoformat(),
+    }
+
+
+def _dict_vers_transaction(donnees: dict[str, Any]) -> Transaction:
+    """Reconstruit une transaction à partir d'un dictionnaire lu dans le fichier JSON."""
+    try:
+        return Transaction(
+            id=donnees["id"],
+            compte_source_id=donnees["compte_source_id"],
+            compte_destinataire_id=donnees["compte_destinataire_id"],
+            type=TypeTransaction(donnees["type"]),
+            montant=Decimal(donnees["montant"]),
+            libelle=donnees.get("libelle", ""),
+            date=datetime.fromisoformat(donnees["date"]),
+        )
+    except (KeyError, ValueError, TypeError, InvalidOperation, KampusBankError) as erreur:
+        raise PersistanceError(f"Transaction mal enregistrée dans le fichier : {erreur}") from None

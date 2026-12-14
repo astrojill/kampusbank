@@ -18,6 +18,7 @@ from kampusbank.persistance.depot_json import DepotJson
 from kampusbank.service.authentification import ServiceAuthentification
 from kampusbank.service.comptes import ServiceComptes
 from kampusbank.service.hachage import HacheurMotDePasse
+from kampusbank.service.operations import ServiceOperations
 from kampusbank.service.profil import ServiceProfil
 from kampusbank.service.session import Session
 
@@ -31,6 +32,7 @@ class Application:
     authentification: ServiceAuthentification
     profil: ServiceProfil
     comptes: ServiceComptes
+    operations: ServiceOperations
 
 
 def creer_depot(config: ConfigPersistance) -> Depot:
@@ -49,6 +51,7 @@ def construire_application(configuration: Configuration) -> Application:
     authentification = ServiceAuthentification(depot, hacheur, session, configuration.securite)
     profil = ServiceProfil(depot, hacheur, session)
     comptes = ServiceComptes(depot, session)
+    operations = ServiceOperations(depot, session, comptes)
 
     authentification.initialiser_admin(configuration.admin_initial)
 
@@ -58,4 +61,5 @@ def construire_application(configuration: Configuration) -> Application:
         authentification=authentification,
         profil=profil,
         comptes=comptes,
+        operations=operations,
     )

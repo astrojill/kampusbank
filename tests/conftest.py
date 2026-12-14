@@ -19,6 +19,7 @@ from kampusbank.persistance.depot_json import DepotJson
 from kampusbank.service.authentification import ServiceAuthentification
 from kampusbank.service.comptes import ServiceComptes
 from kampusbank.service.hachage import HacheurMotDePasse
+from kampusbank.service.operations import ServiceOperations
 from kampusbank.service.profil import ServiceProfil
 from kampusbank.service.session import Session
 
@@ -148,6 +149,17 @@ def alice_connectee(service_auth: ServiceAuthentification, alice: User) -> User:
 def service_comptes(depot: DepotJson, session: Session, horloge: HorlogeFactice) -> ServiceComptes:
     """Service des comptes, avec un générateur aléatoire prévisible (graine 0)."""
     return ServiceComptes(depot, session, random.Random(0), horloge)
+
+
+@pytest.fixture
+def service_operations(
+    depot: DepotJson,
+    session: Session,
+    service_comptes: ServiceComptes,
+    horloge: HorlogeFactice,
+) -> ServiceOperations:
+    """Service des opérations relié au dépôt temporaire et à la fausse horloge."""
+    return ServiceOperations(depot, session, service_comptes, horloge)
 
 
 @pytest.fixture

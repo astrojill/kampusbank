@@ -10,12 +10,15 @@ dans le dépôt ne change rien tant qu'on n'appelle pas ``enregistrer_utilisateu
 Ainsi, si une modification échoue à mi-chemin (donnée invalide), rien n'est
 enregistré.
 
-Les méthodes pour les transactions seront ajoutées à l'étape 4.
+Une opération bancaire modifie plusieurs objets à la fois (deux comptes et
+deux transactions pour un virement). ``enregistrer_operation`` les enregistre
+TOUS ENSEMBLE ou AUCUN : c'est ce qui rend un virement atomique (RG11).
 """
 
 from abc import ABC, abstractmethod
 
 from kampusbank.domaine.compte import CompteBancaire
+from kampusbank.domaine.transaction import Transaction
 from kampusbank.domaine.utilisateur import User
 
 
@@ -77,3 +80,22 @@ class Depot(ABC):
     @abstractmethod
     def supprimer_compte(self, id_compte: int) -> None:
         """Supprime le compte ayant cet identifiant (s'il existe)."""
+
+    # --- Transactions -------------------------------------------------------------
+
+    @abstractmethod
+    def lister_transactions(self) -> list[Transaction]:
+        """Renvoie toutes les transactions, triées par identifiant (ordre chronologique)."""
+
+    @abstractmethod
+    def nouvel_id_transaction(self) -> int:
+        """Réserve et renvoie un identifiant de transaction jamais utilisé."""
+
+    @abstractmethod
+    def enregistrer_operation(
+        self, comptes: list[CompteBancaire], transactions: list[Transaction]
+    ) -> None:
+        """Enregistre d'un seul coup des comptes modifiés et de nouvelles transactions.
+
+        Tout est enregistré, ou rien du tout (RG11).
+        """

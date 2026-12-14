@@ -8,6 +8,7 @@ import pytest
 
 from kampusbank.domaine.compte import LivretA, StatutCompte
 from kampusbank.domaine.exceptions import PersistanceError
+from kampusbank.domaine.transaction import Transaction, TypeTransaction
 from kampusbank.domaine.utilisateur import User
 from kampusbank.persistance.depot import Depot
 from kampusbank.persistance.depot_json import DepotJson
@@ -200,3 +201,52 @@ def test_fichier_d_une_ancienne_version_sans_comptes(fichier_donnees: Path) -> N
     depot = DepotJson(fichier_donnees)
     assert depot.lister_comptes() == []
     assert depot.nouvel_id_compte() == 1
+
+
+# --- Transactions et enregistrement atomique -----------------------------------------
+
+
+def nouveau_depot_transaction(depot: DepotJson, id_compte: int) -> Transaction:
+    """Transaction de dépôt de 150 € sur le compte donné."""
+    return Transaction(
+        id=depot.nouvel_id_transaction(),
+        compte_destinataire_id=id_compte,
+        type=TypeTransaction.DEPOT,
+        montant=Decimal("150.00"),
+        libelle="Premier dépôt",
+        date=datetime(2026, 12, 10, 14, 0),
+    )
+
+
+def test_operation_relue_a_l_identique(depot: DepotJson, fichier_donnees: Path) -> None:
+    livret = nouveau_livret(depot)
+    transaction = nouveau_depot_transaction(depot, livret.id)
+    depot.enregistrer_operation([livret], [transaction])
+
+    relu = DepotJson(fichier_donnees)
+
+    assert relu.lister_transactions() == [transaction]  # dataclass : comparaison champ par champ
+    compte = relu.trouver_compte(livret.id)
+    assert compte is not None
+    assert compte.solde == Decimal("150.00")
+
+
+def test_rg11_enregistrement_tout_ou_rien(
+    depot: DepotJson, fichier_donnees: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Si l'écriture du fichier échoue, ni le compte ni la transaction ne sont gardés."""
+    livret = nouveau_livret(depot)
+    transaction = nouveau_depot_transaction(depot, livret.id)
+
+    def disque_plein() -> None:
+        raise OSError("disque plein")
+
+    # monkeypatch remplace temporairement une méthode, le temps du test
+    monkeypatch.setattr(depot, "_sauvegarder", disque_plein)
+
+    with pytest.raises(PersistanceError):
+        depot.enregistrer_operation([livret], [transaction])
+
+    assert depot.lister_comptes() == []
+    assert depot.lister_transactions() == []
+    assert not fichier_donnees.exists()
