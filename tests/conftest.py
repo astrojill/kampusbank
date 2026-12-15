@@ -16,6 +16,7 @@ import pytest
 from kampusbank.config.configuration import ConfigAdminInitial, ConfigSecurite
 from kampusbank.domaine.utilisateur import User
 from kampusbank.persistance.depot_json import DepotJson
+from kampusbank.service.administration import ServiceAdministration
 from kampusbank.service.authentification import ServiceAuthentification
 from kampusbank.service.comptes import ServiceComptes
 from kampusbank.service.hachage import HacheurMotDePasse
@@ -160,6 +161,12 @@ def service_operations(
 ) -> ServiceOperations:
     """Service des opérations relié au dépôt temporaire et à la fausse horloge."""
     return ServiceOperations(depot, session, service_comptes, horloge)
+
+
+@pytest.fixture
+def service_administration(depot: DepotJson, session: Session) -> ServiceAdministration:
+    """Service d'administration relié au dépôt temporaire."""
+    return ServiceAdministration(depot, session)
 
 
 @pytest.fixture

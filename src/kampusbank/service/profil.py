@@ -6,7 +6,7 @@ from kampusbank.domaine.exceptions import AuthentificationError, UtilisateurIntr
 from kampusbank.domaine.utilisateur import User
 from kampusbank.domaine.validation import valider_mot_de_passe
 from kampusbank.persistance.depot import Depot
-from kampusbank.service.controles import verifier_email_disponible
+from kampusbank.service.controles import modifier_informations
 from kampusbank.service.hachage import HacheurMotDePasse
 from kampusbank.service.session import Session
 
@@ -16,8 +16,8 @@ class ServiceProfil:
 
     RG2 : chaque méthode commence par ``exiger_connexion()``.
     EC5 : les contrôles (email, téléphone, mot de passe) sont les MÊMES que
-    pour l'inscription : on réutilise le module de validation et
-    ``verifier_email_disponible``.
+    pour l'inscription et l'administration : on réutilise le module de
+    validation et ``modifier_informations``.
     """
 
     def __init__(self, depot: Depot, hacheur: HacheurMotDePasse, session: Session) -> None:
@@ -48,12 +48,9 @@ class ServiceProfil:
         connecte = self._session.exiger_connexion()
         utilisateur = self._charger(connecte.id)
 
-        utilisateur.email = verifier_email_disponible(self._depot, email, sauf_id=utilisateur.id)
-        utilisateur.nom = nom
-        utilisateur.prenom = prenom
-        utilisateur.telephone = telephone
-        utilisateur.adresse = adresse
-        utilisateur.date_naissance = date_naissance
+        modifier_informations(
+            self._depot, utilisateur, nom, prenom, email, telephone, adresse, date_naissance
+        )
 
         self._depot.enregistrer_utilisateur(utilisateur)
         self._session.ouvrir(utilisateur)  # la session garde la version à jour

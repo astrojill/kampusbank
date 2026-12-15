@@ -1,10 +1,14 @@
-"""Service des opérations bancaires : dépôt, retrait, virement, historique (RG8 à RG12)."""
+"""Service des opérations bancaires : dépôt, retrait, virement, historique, annulation.
+
+Règles couvertes : RG8 à RG13.
+"""
 
 from datetime import date, datetime
 from decimal import Decimal
 
 from kampusbank.domaine.compte import CompteBancaire
 from kampusbank.domaine.exceptions import (
+    AnnulationImpossibleError,
     CompteIntrouvableError,
     DonneeInvalideError,
     OperationInvalideError,
@@ -25,7 +29,8 @@ Montant = str | int | Decimal
 
 
 class ServiceOperations:
-    """Dépôts, retraits, virements et historique de l'utilisateur connecté.
+    """Dépôts, retraits, virements et historique de l'utilisateur connecté ;
+    historique de n'importe quel compte et annulation pour l'administrateur.
 
     Chaque opération suit les mêmes étapes :
     1. vérifier que l'utilisateur est connecté et que le compte est à lui (RG2) ;
@@ -129,9 +134,98 @@ class ServiceOperations:
             ids_comptes = {self._comptes.compte_du_client_connecte(id_compte).id}
         else:
             ids_comptes = {compte.id for compte in self._comptes.lister_mes_comptes()}
+        return self._filtrer(ids_comptes, type_transaction, debut, fin)
+
+    def historique_d_un_compte(
+        self,
+        id_compte: int,
+        type_transaction: TypeTransaction | None = None,
+        debut: date | None = None,
+        fin: date | None = None,
+    ) -> list[Transaction]:
+        """Historique de n'importe quel compte, du plus récent au plus ancien (administrateur)."""
+        self._session.exiger_admin()
+        compte = self._trouver_compte(id_compte)
+        return self._filtrer({compte.id}, type_transaction, debut, fin)
+
+    # --- RG13 : annulation (administrateur) -----------------------------------------------
+
+    def annuler_derniere_operation(self, id_compte: int) -> list[Transaction]:
+        """RG13 : annule la dernière opération d'un compte (correction d'erreur).
+
+        Principe, valable pour TOUS les types d'opération : une opération a
+        crédité son compte destinataire (s'il existe) et débité son compte
+        source (s'il existe). Pour l'annuler, on fait l'inverse :
+        - on reprend le montant au compte destinataire ;
+        - on rend le montant au compte source.
+        Pour un virement, les deux soldes sont donc restaurés.
+
+        Chaque compte touché reçoit une transaction ANNULATION (historisée).
+        Tout est enregistré en une fois : si un mouvement est impossible
+        (compte bloqué, solde insuffisant...), rien n'est modifié.
+        """
+        self._session.exiger_admin()
+        compte = self._trouver_compte(id_compte)
+
+        historique = self._filtrer({compte.id}, None, None, None)
+        if not historique:
+            raise AnnulationImpossibleError("Ce compte n'a aucune opération à annuler.")
+        derniere = historique[0]  # le plus récent en premier
+        if derniere.type is TypeTransaction.ANNULATION:
+            raise AnnulationImpossibleError("La dernière opération est déjà une annulation.")
+
+        maintenant = self._horloge()
+        libelle = f"Annulation de l'opération n°{derniere.id} ({derniere.libelle_type})"
+        comptes_modifies: list[CompteBancaire] = []
+        annulations: list[Transaction] = []
+
+        if derniere.compte_destinataire_id is not None:
+            # Ce compte avait reçu l'argent : on le lui reprend
+            a_debiter = self._trouver_compte(derniere.compte_destinataire_id)
+            a_debiter.debiter(derniere.montant)
+            comptes_modifies.append(a_debiter)
+            annulations.append(
+                Transaction(
+                    id=self._depot.nouvel_id_transaction(),
+                    compte_source_id=a_debiter.id,
+                    type=TypeTransaction.ANNULATION,
+                    montant=derniere.montant,
+                    libelle=libelle,
+                    date=maintenant,
+                )
+            )
+
+        if derniere.compte_source_id is not None:
+            # Ce compte avait donné l'argent : on le lui rend
+            a_crediter = self._trouver_compte(derniere.compte_source_id)
+            a_crediter.crediter(derniere.montant)
+            comptes_modifies.append(a_crediter)
+            annulations.append(
+                Transaction(
+                    id=self._depot.nouvel_id_transaction(),
+                    compte_destinataire_id=a_crediter.id,
+                    type=TypeTransaction.ANNULATION,
+                    montant=derniere.montant,
+                    libelle=libelle,
+                    date=maintenant,
+                )
+            )
+
+        self._depot.enregistrer_operation(comptes_modifies, annulations)
+        return annulations
+
+    # --- Outils internes -----------------------------------------------------------------
+
+    def _filtrer(
+        self,
+        ids_comptes: set[int],
+        type_transaction: TypeTransaction | None,
+        debut: date | None,
+        fin: date | None,
+    ) -> list[Transaction]:
+        """Transactions des comptes donnés, filtrées, du plus récent au plus ancien."""
         if debut is not None and fin is not None and debut > fin:
             raise DonneeInvalideError("La date de début doit être avant la date de fin.")
-
         resultat = [
             transaction
             for transaction in self._depot.lister_transactions()
@@ -143,7 +237,12 @@ class ServiceOperations:
         # Du plus récent au plus ancien (à date égale, le plus grand id d'abord)
         return sorted(resultat, key=lambda t: (t.date, t.id), reverse=True)
 
-    # --- Outils internes -----------------------------------------------------------------
+    def _trouver_compte(self, id_compte: int) -> CompteBancaire:
+        """Renvoie le compte (quel que soit son propriétaire) ou lève CompteIntrouvableError."""
+        compte = self._depot.trouver_compte(id_compte)
+        if compte is None:
+            raise CompteIntrouvableError(f"Le compte n°{id_compte} n'existe pas (ou plus).")
+        return compte
 
     @staticmethod
     def _verifier_montant(montant: Montant) -> Decimal:
