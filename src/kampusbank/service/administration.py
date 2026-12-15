@@ -124,7 +124,7 @@ class ServiceAdministration:
             resultat.append(client)
         return resultat
 
-    # --- Statistiques ------------------------------------------------------------------
+    # --- Statistiques -----------------------------------------------------------------
 
     def statistiques(self) -> Statistiques:
         """Nombre de clients, nombre de comptes et sommes des dépôts."""
@@ -140,7 +140,7 @@ class ServiceAdministration:
             total_soldes=sum((compte.solde for compte in comptes), Decimal("0.00")),
         )
 
-    # --- Outils internes -------------------------------------------------------------------
+    # --- Outils internes --------------------------------------------------------------
 
     def _trouver_client(self, id_client: int) -> User:
         """Renvoie le client, ou lève UtilisateurIntrouvableError (un admin n'est pas un client)."""

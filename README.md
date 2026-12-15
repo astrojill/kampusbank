@@ -40,4 +40,15 @@ blocage après échecs de connexion, administrateur initial.
 
 ## Lancement
 
-Disponible à partir de l'étape d'interface graphique.
+Depuis le dossier du projet, environnement virtuel activé :
+
+```powershell
+python -m kampusbank
+```
+
+Au premier lancement, le fichier de données `donnees/kampusbank.json` est créé
+avec l'administrateur décrit dans `kampusbank.toml`
+(par défaut : `admin@kampusbank.fr` / `Admin1234`).
+
+Pour utiliser un autre fichier de configuration :
+`python -m kampusbank chemin\vers\kampusbank.toml`

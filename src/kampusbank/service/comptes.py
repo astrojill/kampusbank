@@ -135,7 +135,7 @@ class ServiceComptes:
         self._depot.enregistrer_compte(compte)
         return compte
 
-    # --- Outils internes ---------------------------------------------------------------
+    # --- Outils internes --------------------------------------------------------------
 
     def _trouver(self, id_compte: int) -> CompteBancaire:
         """Renvoie le compte ou lève CompteIntrouvableError."""

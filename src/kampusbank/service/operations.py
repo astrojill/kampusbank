@@ -148,7 +148,7 @@ class ServiceOperations:
         compte = self._trouver_compte(id_compte)
         return self._filtrer({compte.id}, type_transaction, debut, fin)
 
-    # --- RG13 : annulation (administrateur) -----------------------------------------------
+    # --- RG13 : annulation (administrateur) -------------------------------------------
 
     def annuler_derniere_operation(self, id_compte: int) -> list[Transaction]:
         """RG13 : annule la dernière opération d'un compte (correction d'erreur).
@@ -214,7 +214,7 @@ class ServiceOperations:
         self._depot.enregistrer_operation(comptes_modifies, annulations)
         return annulations
 
-    # --- Outils internes -----------------------------------------------------------------
+    # --- Outils internes --------------------------------------------------------------
 
     def _filtrer(
         self,
