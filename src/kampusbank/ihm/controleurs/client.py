@@ -6,9 +6,9 @@ from kampusbank.assemblage import Application
 from kampusbank.domaine.compte import CompteBancaire
 from kampusbank.domaine.exceptions import KampusBankError
 from kampusbank.domaine.transaction import LIBELLES_TYPES, TypeTransaction
+from kampusbank.ihm.controleurs.profil import ControleurProfil
 from kampusbank.ihm.fenetre import FenetrePrincipale
 from kampusbank.ihm.presentation import (
-    FormulaireIdentite,
     fiche_utilisateur,
     formater_montant,
     ligne_compte,
@@ -16,12 +16,11 @@ from kampusbank.ihm.presentation import (
     nom_court,
     total_soldes,
 )
-from kampusbank.ihm.saisie import lire_date, lire_date_facultative
+from kampusbank.ihm.saisie import lire_date_facultative
 from kampusbank.ihm.vues.comptes import VueComptes
 from kampusbank.ihm.vues.espace import VueEspace
 from kampusbank.ihm.vues.historique import VueHistorique
 from kampusbank.ihm.vues.operations import VueOperations
-from kampusbank.ihm.vues.profil import VueProfil
 from kampusbank.ihm.vues.tableau_de_bord import VueTableauDeBord
 
 # Choix du filtre "type" de l'historique : None = tous les types
@@ -49,7 +48,7 @@ class ControleurClient:
         self._vue_comptes: VueComptes | None = None
         self._vue_operations: VueOperations | None = None
         self._vue_historique: VueHistorique | None = None
-        self._vue_profil: VueProfil | None = None
+        self._profil: ControleurProfil | None = None
 
     def demarrer(self) -> None:
         """Affiche l'espace client, sur le tableau de bord."""
@@ -67,8 +66,14 @@ class ControleurClient:
             ],
             on_deconnexion=self.deconnecter,
         )
+        self._profil = ControleurProfil(self._app, self._espace)
         self._fenetre.afficher(self._espace)
         self.afficher_tableau_de_bord()
+
+    def afficher_profil(self) -> None:
+        """Écran "Mon profil" (géré par le contrôleur de profil partagé)."""
+        assert self._profil is not None
+        self._profil.afficher()
 
     def deconnecter(self) -> None:
         """Ferme la session et revient à l'écran de connexion."""
@@ -257,58 +262,6 @@ class ControleurClient:
             return
         noms = {compte.id: nom_court(compte) for compte in self._comptes}
         self._vue_historique.afficher_lignes([ligne_transaction(t, noms) for t in transactions])
-
-    # --- Profil -----------------------------------------------------------------------
-
-    def afficher_profil(self) -> None:
-        """Formulaire du profil, pré-rempli."""
-        try:
-            profil = self._app.profil.consulter_profil()
-        except KampusBankError as erreur:
-            self._erreur(erreur)
-            return
-        espace = self._espace_actif()
-        self._vue_profil = VueProfil(
-            espace.zone,
-            fiche_utilisateur(profil),
-            on_enregistrer=self.enregistrer_profil,
-            on_changer_mot_de_passe=self.changer_mot_de_passe,
-        )
-        espace.afficher_contenu(self._vue_profil)
-
-    def enregistrer_profil(self, identite: FormulaireIdentite) -> None:
-        """Enregistre les nouvelles informations personnelles."""
-        try:
-            client = self._app.profil.modifier_profil(
-                nom=identite.nom,
-                prenom=identite.prenom,
-                email=identite.email,
-                telephone=identite.telephone,
-                adresse=identite.adresse,
-                date_naissance=lire_date(identite.date_naissance, "Date de naissance"),
-            )
-        except KampusBankError as erreur:
-            self._erreur(erreur)
-            return
-        espace = self._espace_actif()
-        espace.changer_nom(client.prenom)
-        espace.afficher_info("Vos informations ont été enregistrées.")
-        self.afficher_profil()
-
-    def changer_mot_de_passe(self, ancien: str, nouveau: str, confirmation: str) -> None:
-        """Change le mot de passe du client."""
-        assert self._vue_profil is not None
-        espace = self._espace_actif()
-        if nouveau != confirmation:
-            espace.afficher_erreur("Les deux nouveaux mots de passe ne sont pas identiques.")
-            return
-        try:
-            self._app.profil.changer_mot_de_passe(ancien, nouveau)
-        except KampusBankError as erreur:
-            self._erreur(erreur)
-            return
-        self._vue_profil.vider_mots_de_passe()
-        espace.afficher_info("Votre mot de passe a été changé.")
 
     # --- Outils internes --------------------------------------------------------------
 

@@ -3,6 +3,7 @@
 from kampusbank.assemblage import Application
 from kampusbank.domaine.exceptions import KampusBankError
 from kampusbank.domaine.utilisateur import User
+from kampusbank.ihm.controleurs.admin import ControleurAdmin
 from kampusbank.ihm.controleurs.client import ControleurClient
 from kampusbank.ihm.fenetre import FenetrePrincipale
 from kampusbank.ihm.presentation import FormulaireIdentite
@@ -80,11 +81,10 @@ class ControleurAuthentification:
     def _ouvrir_espace(self, utilisateur: User) -> None:
         """Ouvre l'espace correspondant au rôle de l'utilisateur."""
         if utilisateur.admin:
-            # L'espace administrateur sera branché à l'étape 7
-            assert self._vue_connexion is not None
-            self._application.authentification.deconnecter()
-            self._vue_connexion.afficher_info("L'espace administrateur arrive à l'étape suivante.")
-            return
-        ControleurClient(
-            self._fenetre, self._application, on_deconnexion=self.afficher_connexion
-        ).demarrer()
+            ControleurAdmin(
+                self._fenetre, self._application, on_deconnexion=self.afficher_connexion
+            ).demarrer()
+        else:
+            ControleurClient(
+                self._fenetre, self._application, on_deconnexion=self.afficher_connexion
+            ).demarrer()

@@ -8,11 +8,11 @@ from kampusbank.ihm.presentation import LigneTransaction
 from kampusbank.ihm.vues.base import Colonne, ajouter_titre, creer_tableau, vider_tableau
 
 COLONNES_TRANSACTIONS: list[Colonne] = [
-    ("date", "Date", 120, "w"),
-    ("compte", "Compte", 190, "w"),
-    ("type", "Type", 110, "w"),
-    ("libelle", "Libellé", 175, "w"),
-    ("montant", "Montant", 110, "e"),
+    ("date", "Date", 115, "w"),
+    ("compte", "Compte", 175, "w"),
+    ("type", "Type", 105, "w"),
+    ("libelle", "Libellé", 205, "w"),
+    ("montant", "Montant", 105, "e"),
 ]
 
 
@@ -21,6 +21,9 @@ class VueHistorique(ttk.Frame):
 
     ``on_filtrer`` reçoit : position du compte choisi (0 = tous), position du
     type choisi (0 = tous), date de début et date de fin (texte, éventuellement vide).
+
+    Si ``on_annuler`` est donné (espace administrateur), un bouton
+    "Annuler la dernière opération" est ajouté (RG13).
     """
 
     def __init__(
@@ -30,6 +33,7 @@ class VueHistorique(ttk.Frame):
         types: list[str],
         on_filtrer: Callable[[int, int, str, str], None],
         titre: str = "Historique des transactions",
+        on_annuler: Callable[[], None] | None = None,
     ) -> None:
         super().__init__(parent)
         self._on_filtrer = on_filtrer
@@ -71,8 +75,17 @@ class VueHistorique(ttk.Frame):
 
         cadre, self._tableau = creer_tableau(self, COLONNES_TRANSACTIONS, hauteur=12)
         cadre.pack(fill="both", expand=True)
-        self._compteur = ttk.Label(self, text="", style="Discret.TLabel")
-        self._compteur.pack(anchor="w", pady=(6, 0))
+        bas = ttk.Frame(self)
+        bas.pack(fill="x", pady=(6, 0))
+        self._compteur = ttk.Label(bas, text="", style="Discret.TLabel")
+        self._compteur.pack(side="left")
+        if on_annuler is not None:
+            ttk.Button(
+                bas,
+                text="Annuler la dernière opération",
+                style="Danger.TButton",
+                command=on_annuler,
+            ).pack(side="right")
 
     def afficher_lignes(self, lignes: list[LigneTransaction]) -> None:
         """Remplace le contenu du tableau par ces transactions."""

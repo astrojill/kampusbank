@@ -12,6 +12,7 @@ from decimal import Decimal
 from kampusbank.domaine.compte import CompteBancaire
 from kampusbank.domaine.transaction import Transaction
 from kampusbank.domaine.utilisateur import User
+from kampusbank.service.administration import Statistiques
 
 # --- Mise en forme --------------------------------------------------------------------
 
@@ -74,7 +75,10 @@ class FormulaireIdentite:
 
 @dataclass(frozen=True)
 class LigneCompte:
-    """Un compte bancaire, sous forme de texte."""
+    """Un compte bancaire, sous forme de texte.
+
+    ``titulaire`` n'est rempli que dans l'espace administrateur.
+    """
 
     id: int
     libelle: str
@@ -82,6 +86,8 @@ class LigneCompte:
     solde: str
     statut: str
     date_creation: str
+    bloque: bool = False
+    titulaire: str = ""
 
     @property
     def texte_choix(self) -> str:
@@ -101,6 +107,28 @@ class LigneTransaction:
     est_credit: bool
 
 
+@dataclass(frozen=True)
+class LigneClient:
+    """Un client dans la liste de l'administrateur."""
+
+    id: int
+    nom: str
+    prenom: str
+    email: str
+    telephone: str
+    nombre_comptes: str
+
+
+@dataclass(frozen=True)
+class ChiffresCles:
+    """Statistiques de la banque, sous forme de texte."""
+
+    nombre_clients: str
+    nombre_comptes: str
+    total_operations_depot: str
+    total_soldes: str
+
+
 # --- Conversions objet métier -> texte ------------------------------------------------
 
 
@@ -117,8 +145,8 @@ def fiche_utilisateur(utilisateur: User) -> FicheUtilisateur:
     )
 
 
-def ligne_compte(compte: CompteBancaire) -> LigneCompte:
-    """Prépare l'affichage d'un compte."""
+def ligne_compte(compte: CompteBancaire, titulaire: str = "") -> LigneCompte:
+    """Prépare l'affichage d'un compte (avec le nom du titulaire pour l'administrateur)."""
     return LigneCompte(
         id=compte.id,
         libelle=compte.libelle,
@@ -126,6 +154,8 @@ def ligne_compte(compte: CompteBancaire) -> LigneCompte:
         solde=formater_montant(compte.solde),
         statut="Bloqué" if compte.est_bloque() else "Actif",
         date_creation=formater_date_heure(compte.date_creation),
+        bloque=compte.est_bloque(),
+        titulaire=titulaire,
     )
 
 
@@ -154,3 +184,25 @@ def ligne_transaction(transaction: Transaction, noms_comptes: dict[int, str]) ->
 def total_soldes(comptes: list[CompteBancaire]) -> str:
     """Somme des soldes de plusieurs comptes, mise en forme."""
     return formater_montant(sum((compte.solde for compte in comptes), Decimal("0.00")))
+
+
+def ligne_client(client: User, nombre_comptes: int) -> LigneClient:
+    """Prépare l'affichage d'un client dans une liste."""
+    return LigneClient(
+        id=client.id,
+        nom=client.nom,
+        prenom=client.prenom,
+        email=client.email,
+        telephone=client.telephone,
+        nombre_comptes=str(nombre_comptes),
+    )
+
+
+def chiffres_cles(statistiques: Statistiques) -> ChiffresCles:
+    """Prépare l'affichage des statistiques."""
+    return ChiffresCles(
+        nombre_clients=str(statistiques.nombre_clients),
+        nombre_comptes=str(statistiques.nombre_comptes),
+        total_operations_depot=formater_montant(statistiques.total_operations_depot),
+        total_soldes=formater_montant(statistiques.total_soldes),
+    )

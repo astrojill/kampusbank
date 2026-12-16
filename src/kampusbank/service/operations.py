@@ -175,7 +175,7 @@ class ServiceOperations:
             raise AnnulationImpossibleError("La dernière opération est déjà une annulation.")
 
         maintenant = self._horloge()
-        libelle = f"Annulation de l'opération n°{derniere.id} ({derniere.libelle_type})"
+        libelle = f"Annulation n°{derniere.id} ({derniere.libelle_type})"
         comptes_modifies: list[CompteBancaire] = []
         annulations: list[Transaction] = []
 
