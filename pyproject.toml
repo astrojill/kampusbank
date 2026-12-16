@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kampusbank"
-version = "0.1.0"
+version = "1.0.0"
 description = "Application de gestion bancaire pour la banque fictive KampusBank"
 readme = "README.md"
 authors = [{ name = "Philippe Peng" }]
@@ -37,5 +37,13 @@ target-version = "py312"
 
 [tool.ruff.lint]
 # E/W : style PEP 8, F : erreurs, I : ordre des imports, N : noms PEP 8,
-# UP : syntaxe Python moderne, B : bugs fréquents
-select = ["E", "W", "F", "I", "N", "UP", "B"]
+# UP : syntaxe Python moderne, B : bugs fréquents,
+# D1 : docstrings présentes sur les modules, classes et méthodes publiques (EC10)
+select = ["E", "W", "F", "I", "N", "UP", "B", "D1"]
+# Le constructeur (__init__) et les méthodes spéciales (__repr__...) sont décrits
+# dans la docstring de leur classe (convention PEP 257)
+ignore = ["D105", "D107"]
+
+[tool.ruff.lint.per-file-ignores]
+# Le nom d'un test dit déjà ce qu'il vérifie : pas de docstring obligatoire
+"tests/*" = ["D1"]
