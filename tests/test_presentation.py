@@ -5,18 +5,25 @@ from decimal import Decimal
 
 import pytest
 
-from kampusbank.domaine.compte import LivretA
+from kampusbank.domaine.compte import CompteBancaire, CompteCourant, LivretA
 from kampusbank.domaine.exceptions import DonneeInvalideError
 from kampusbank.domaine.transaction import Transaction, TypeTransaction
+from kampusbank.domaine.utilisateur import User
 from kampusbank.ihm.presentation import (
+    chiffres_cles,
+    fiche_utilisateur,
     formater_date,
     formater_date_heure,
     formater_montant,
     formater_montant_signe,
+    ligne_client,
     ligne_compte,
     ligne_transaction,
+    nom_court,
+    total_soldes,
 )
 from kampusbank.ihm.saisie import lire_date, lire_date_facultative
+from kampusbank.service.administration import Statistiques
 
 
 @pytest.mark.parametrize(
@@ -100,3 +107,46 @@ def test_lire_date_invalide(texte: str) -> None:
 def test_lire_date_facultative() -> None:
     assert lire_date_facultative("   ", "Du") is None
     assert lire_date_facultative("01/12/2026", "Du") == date(2026, 12, 1)
+
+
+# --- Autres fonctions de présentation ------------------------------------------------
+
+
+def test_fiche_utilisateur(client: User) -> None:
+    fiche = fiche_utilisateur(client)
+    assert fiche.nom_complet == "Alice Martin"
+    assert fiche.date_naissance == "17/05/2000"
+
+
+def test_nom_court_et_total_des_soldes() -> None:
+    comptes: list[CompteBancaire] = [
+        LivretA(
+            id=1,
+            proprietaire_id=1,
+            iban="FR76-KPBK-1234-5678-9012-3456-789",
+            date_creation=datetime(2026, 12, 10, 14, 0),
+            solde=Decimal("300"),
+        ),
+        CompteCourant(
+            id=2,
+            proprietaire_id=1,
+            iban="FR76-KPBK-1111-2222-3333-4444-555",
+            date_creation=datetime(2026, 12, 10, 14, 0),
+            solde=Decimal("1200.50"),
+        ),
+    ]
+    assert nom_court(comptes[0]) == "Livret A (3456-789)"
+    assert total_soldes(comptes) == "1 500,50 €"
+    assert "LivretA(id=1" in repr(comptes[0])
+
+
+def test_ligne_client(client: User) -> None:
+    ligne = ligne_client(client, 3)
+    assert (ligne.nom, ligne.nombre_comptes) == ("Martin", "3")
+
+
+def test_chiffres_cles() -> None:
+    chiffres = chiffres_cles(Statistiques(5, 10, Decimal("12500"), Decimal("9800.40")))
+    assert chiffres.nombre_clients == "5"
+    assert chiffres.total_operations_depot == "12 500,00 €"
+    assert chiffres.total_soldes == "9 800,40 €"

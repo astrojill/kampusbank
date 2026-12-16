@@ -13,6 +13,7 @@ from kampusbank.domaine.exceptions import (
     DonneeInvalideError,
     OperationInvalideError,
 )
+from kampusbank.domaine.montants import formater_montant
 from kampusbank.domaine.transaction import Transaction, TypeTransaction
 from kampusbank.domaine.validation import valider_iban, valider_montant
 from kampusbank.persistance.depot import Depot
@@ -80,7 +81,9 @@ class ServiceOperations:
         compte = self._comptes.compte_du_client_connecte(id_compte)
         valeur = self._verifier_montant(montant)
         if valeur > PLAFOND_RETRAIT:
-            raise OperationInvalideError(f"Un retrait ne peut pas dépasser {PLAFOND_RETRAIT} €.")
+            raise OperationInvalideError(
+                f"Un retrait ne peut pas dépasser {formater_montant(PLAFOND_RETRAIT)}."
+            )
 
         compte.debiter(valeur)  # lève SoldeInsuffisantError si besoin
 
@@ -249,7 +252,9 @@ class ServiceOperations:
         """RG17 puis montant minimum de 1,00 € (RG8, RG9, RG10)."""
         valeur = valider_montant(montant)
         if valeur < MONTANT_MINIMUM:
-            raise OperationInvalideError(f"Le montant minimum est de {MONTANT_MINIMUM} €.")
+            raise OperationInvalideError(
+                f"Le montant minimum est de {formater_montant(MONTANT_MINIMUM)}."
+            )
         return valeur
 
     def _virer(

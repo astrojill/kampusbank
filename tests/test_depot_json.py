@@ -193,7 +193,7 @@ def test_type_de_compte_inconnu_dans_le_fichier(fichier_donnees: Path) -> None:
 
 
 def test_fichier_d_une_ancienne_version_sans_comptes(fichier_donnees: Path) -> None:
-    """Un fichier créé à l'étape 2 (sans "comptes") doit se relire sans erreur."""
+    """Un fichier d'une version précédente (sans "comptes") doit se relire sans erreur."""
     fichier_donnees.parent.mkdir(parents=True)
     fichier_donnees.write_text(
         '{"compteurs": {"utilisateurs": 0}, "utilisateurs": []}', encoding="utf-8"
@@ -249,4 +249,52 @@ def test_rg11_enregistrement_tout_ou_rien(
 
     assert depot.lister_comptes() == []
     assert depot.lister_transactions() == []
+    assert not fichier_donnees.exists()
+
+
+# --- Robustesse : fichier abîmé, illisible ou impossible à écrire ------------------
+
+
+@pytest.mark.parametrize(
+    "contenu",
+    [
+        "[1, 2, 3]",  # une liste au lieu d'un objet
+        '{"compteurs": [1, 2]}',  # compteurs n'est pas un objet
+        '{"comptes": "aucun"}',  # une collection n'est pas une liste
+    ],
+)
+def test_fichier_de_mauvaise_forme(fichier_donnees: Path, contenu: str) -> None:
+    fichier_donnees.parent.mkdir(parents=True)
+    fichier_donnees.write_text(contenu, encoding="utf-8")
+    with pytest.raises(PersistanceError):
+        DepotJson(fichier_donnees)
+
+
+def test_fichier_illisible(fichier_donnees: Path) -> None:
+    """Un dossier à la place du fichier : la lecture échoue avec une erreur système."""
+    fichier_donnees.mkdir(parents=True)
+    with pytest.raises(PersistanceError, match="Impossible de lire"):
+        DepotJson(fichier_donnees)
+
+
+def test_transaction_mal_enregistree(fichier_donnees: Path) -> None:
+    fichier_donnees.parent.mkdir(parents=True)
+    fichier_donnees.write_text('{"transactions": [{"id": 1}]}', encoding="utf-8")
+    with pytest.raises(PersistanceError):
+        DepotJson(fichier_donnees).lister_transactions()
+
+
+def test_ecriture_impossible_ne_change_rien(
+    depot: DepotJson, client: User, fichier_donnees: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fichier verrouillé (OneDrive, antivirus...) : erreur claire, mémoire inchangée."""
+
+    def fichier_verrouille() -> None:
+        raise PermissionError("fichier utilisé par un autre programme")
+
+    monkeypatch.setattr(depot, "_sauvegarder", fichier_verrouille)
+
+    with pytest.raises(PersistanceError, match="Enregistrement impossible"):
+        depot.enregistrer_utilisateur(client)
+    assert depot.lister_utilisateurs() == []
     assert not fichier_donnees.exists()

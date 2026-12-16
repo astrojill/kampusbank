@@ -9,6 +9,7 @@ from kampusbank.domaine.exceptions import (
     ChampObligatoireError,
     DateNaissanceInvalideError,
     EmailInvalideError,
+    IbanInvalideError,
     KampusBankError,
     MontantInvalideError,
     MotDePasseInvalideError,
@@ -17,6 +18,7 @@ from kampusbank.domaine.exceptions import (
 from kampusbank.domaine.validation import (
     valider_date_naissance,
     valider_email,
+    valider_iban,
     valider_montant,
     valider_mot_de_passe,
     valider_telephone,
@@ -163,3 +165,25 @@ def test_rg17_booleen_refuse() -> None:
 def test_erreurs_de_validation_derivent_de_kampusbankerror() -> None:
     with pytest.raises(KampusBankError):
         valider_email("pas-un-email")
+
+
+@pytest.mark.parametrize(
+    ("saisie", "attendu"),
+    [
+        ("1 000", Decimal("1000.00")),
+        ("1 000,50", Decimal("1000.50")),
+        ("2 500", Decimal("2500.00")),
+    ],
+)
+def test_rg17_espaces_entre_les_milliers_acceptes(saisie: str, attendu: Decimal) -> None:
+    assert valider_montant(saisie) == attendu
+
+
+def test_rg17_montant_vide_message_clair() -> None:
+    with pytest.raises(MontantInvalideError, match="Saisissez un montant"):
+        valider_montant("   ")
+
+
+def test_rg4_iban_vide_message_clair() -> None:
+    with pytest.raises(IbanInvalideError, match="Saisissez"):
+        valider_iban("")

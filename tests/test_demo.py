@@ -67,3 +67,8 @@ def test_remplacer_les_donnees(config_demo: Path) -> None:
     main(["--config", str(config_demo), "--remplacer"])
     depot = DepotJson(config_demo.parent / "donnees" / "kampusbank.json")
     assert len(depot.lister_comptes()) == 10  # pas 20 : les anciennes données ont été effacées
+
+
+def test_configuration_absente(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit):
+        main(["--config", str(tmp_path / "absent.toml")])

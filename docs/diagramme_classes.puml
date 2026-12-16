@@ -1,0 +1,211 @@
+@startuml KampusBank
+' Diagramme de classes UML de KampusBank (source PlantUML).
+' Aperçu dans VS Code : extension "PlantUML", puis Alt+D.
+' Les images à jour sont dans ce même dossier (uml_*.png).
+
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+hide empty members
+
+package "domaine" {
+  class User {
+    - id : int
+    - nom : str
+    - prenom : str
+    - email : str
+    - telephone : str
+    - adresse : str
+    - date_naissance : date
+    - mot_de_passe_hash : str
+    - admin : bool
+    - echecs_connexion : int
+    - bloque_jusqu_a : datetime [0..1]
+    + nom_complet : str
+    + est_bloque(maintenant) : bool
+    + enregistrer_echec_connexion(maintenant, max_echecs, duree)
+    + reinitialiser_echecs_connexion()
+    + changer_mot_de_passe_hash(nouveau_hash)
+  }
+
+  abstract class CompteBancaire {
+    - id : int
+    - proprietaire_id : int
+    - iban : str
+    - solde : Decimal
+    - statut : StatutCompte
+    - date_creation : datetime
+    + {static} TYPE : str
+    + {static} LIBELLE : str
+    + {abstract} plafond : Decimal [0..1]
+    + crediter(montant : Decimal)
+    + debiter(montant : Decimal)
+    + bloquer()
+    + debloquer()
+    + est_bloque() : bool
+    + verifier_suppression_possible()
+    + {static} classe_du_type(code) : type
+    + {static} types_disponibles() : list
+  }
+
+  class CompteCourant {
+    TYPE = "COURANT"
+    plafond : aucun
+  }
+  class LivretA {
+    TYPE = "LIVRET_A"
+    plafond : 22 950 €
+  }
+  class PEL {
+    TYPE = "PEL"
+    plafond : 61 200 €
+  }
+
+  enum StatutCompte {
+    ACTIF
+    BLOQUE
+  }
+
+  class Transaction <<dataclass, frozen>> {
+    - id : int
+    - compte_source_id : int [0..1]
+    - compte_destinataire_id : int [0..1]
+    - type : TypeTransaction
+    - montant : Decimal
+    - libelle : str
+    - date : datetime
+    + compte_concerne_id : int
+    + est_credit : bool
+    + montant_signe : Decimal
+    + __post_init__()
+  }
+
+  enum TypeTransaction {
+    DEPOT
+    RETRAIT
+    VIREMENT_EMIS
+    VIREMENT_RECU
+    ANNULATION
+  }
+}
+
+CompteBancaire <|-- CompteCourant
+CompteBancaire <|-- LivretA
+CompteBancaire <|-- PEL
+User "1" -- "0..*" CompteBancaire : possède >
+CompteBancaire "1" -- "0..*" Transaction : compte_source
+CompteBancaire "1" -- "0..*" Transaction : compte_destinataire
+CompteBancaire ..> StatutCompte
+Transaction ..> TypeTransaction
+
+package "persistance" {
+  abstract class Depot {
+    + {abstract} lister_utilisateurs()
+    + {abstract} trouver_utilisateur_par_email(email)
+    + {abstract} enregistrer_utilisateur(utilisateur)
+    + {abstract} trouver_compte_par_iban(iban)
+    + {abstract} enregistrer_compte(compte)
+    + {abstract} lister_transactions()
+    + {abstract} enregistrer_operation(comptes, transactions)
+    .. 16 méthodes abstraites au total ..
+  }
+  class DepotJson {
+    - fichier : Path
+    - donnees : dict
+    + enregistrer_operation(comptes, transactions)
+  }
+}
+Depot <|-- DepotJson
+
+package "service" {
+  class Session {
+    - utilisateur : User [0..1]
+    + ouvrir(utilisateur)
+    + fermer()
+    + exiger_connexion() : User
+    + exiger_admin() : User
+  }
+  class HacheurMotDePasse {
+    - cout : int
+    + hacher(mot_de_passe) : str
+    + verifier(mot_de_passe, hachage) : bool
+  }
+  class ServiceAuthentification {
+    + inscrire(...) : User
+    + connecter(email, mot_de_passe) : User
+    + deconnecter()
+    + initialiser_admin(config)
+  }
+  class ServiceProfil {
+    + consulter_profil() : User
+    + modifier_profil(...) : User
+    + changer_mot_de_passe(ancien, nouveau)
+  }
+  class ServiceComptes {
+    + ouvrir_compte(code_type) : CompteBancaire
+    + lister_mes_comptes() : list
+    + consulter_compte(id_compte) : CompteBancaire
+    + supprimer_compte(id_compte)
+    + lister_tous_les_comptes() : list
+    + bloquer_compte(id_compte)
+    + debloquer_compte(id_compte)
+  }
+  class ServiceOperations {
+    + deposer(id_compte, montant, libelle) : Transaction
+    + retirer(id_compte, montant, libelle) : Transaction
+    + virer_entre_mes_comptes(...) : tuple
+    + virer_vers_iban(...) : tuple
+    + historique(...) : list
+    + historique_d_un_compte(...) : list
+    + annuler_derniere_operation(id_compte) : list
+  }
+  class ServiceAdministration {
+    + lister_clients() : list
+    + consulter_client(id_client) : User
+    + modifier_client(id_client, ...) : User
+    + supprimer_client(id_client)
+    + rechercher_clients(nom, email, numero_compte) : list
+    + statistiques() : Statistiques
+  }
+}
+
+ServiceAuthentification ..> Depot
+ServiceAuthentification ..> HacheurMotDePasse
+ServiceAuthentification ..> Session
+ServiceProfil ..> Depot
+ServiceProfil ..> HacheurMotDePasse
+ServiceProfil ..> Session
+ServiceComptes ..> Depot
+ServiceComptes ..> Session
+ServiceOperations ..> Depot
+ServiceOperations ..> Session
+ServiceOperations ..> ServiceComptes
+ServiceAdministration ..> Depot
+ServiceAdministration ..> Session
+
+class Application <<dataclass>> {
+  + session : Session
+  + authentification : ServiceAuthentification
+  + profil : ServiceProfil
+  + comptes : ServiceComptes
+  + operations : ServiceOperations
+  + administration : ServiceAdministration
+}
+Application o-- ServiceAuthentification
+Application o-- ServiceProfil
+Application o-- ServiceComptes
+Application o-- ServiceOperations
+Application o-- ServiceAdministration
+
+package "ihm" {
+  class ControleurAuthentification
+  class ControleurClient
+  class ControleurAdmin
+  class ControleurProfil
+}
+ControleurAuthentification ..> Application
+ControleurClient ..> Application
+ControleurAdmin ..> Application
+ControleurClient ..> ControleurProfil
+ControleurAdmin ..> ControleurProfil
+
+@enduml

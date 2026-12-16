@@ -3,7 +3,7 @@
 Ces contrôles ont besoin du dépôt (ils consultent les données enregistrées) :
 ils ne peuvent donc pas être dans le module de validation du domaine. Ils sont
 écrits une seule fois ici et réutilisés par l'inscription, la modification de
-profil et, plus tard, l'administration (EC5).
+profil et l'administration (EC5).
 """
 
 from datetime import date

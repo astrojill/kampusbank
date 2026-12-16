@@ -93,3 +93,18 @@ def test_le_vrai_fichier_du_projet_est_valide() -> None:
     racine = Path(__file__).resolve().parent.parent
     config = charger_configuration(racine / "kampusbank.toml")
     assert config.persistance.type == "json"
+
+
+@pytest.mark.parametrize(
+    ("ancien", "nouveau", "message"),
+    [
+        ('type = "json"', "type = 3", "texte"),
+        ("date_naissance = 1980-01-01", 'date_naissance = "hier"', "date"),
+        ("max_echecs_connexion = 5", "max_echecs_connexion = 0", "max_echecs_connexion"),
+        ("duree_blocage_minutes = 15", "duree_blocage_minutes = 0", "duree_blocage_minutes"),
+    ],
+)
+def test_valeurs_refusees(tmp_path: Path, ancien: str, nouveau: str, message: str) -> None:
+    contenu = CONTENU_VALIDE.replace(ancien, nouveau)
+    with pytest.raises(ConfigurationError, match=message):
+        charger_configuration(ecrire_config(tmp_path, contenu))

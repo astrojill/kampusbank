@@ -10,7 +10,6 @@ Elles sont regroupées par famille :
 - comptes et opérations (RG6 à RG13) ;
 - persistance (EC6) ;
 - configuration (EC7).
-Les familles d'opérations sont utilisées à partir des étapes suivantes.
 """
 
 

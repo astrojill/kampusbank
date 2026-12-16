@@ -1,7 +1,9 @@
 """Fenêtre principale de l'application : elle affiche un écran à la fois."""
 
 import tkinter as tk
-from tkinter import ttk
+import traceback
+from tkinter import messagebox, ttk
+from types import TracebackType
 
 # Couleurs de l'application
 COULEUR_PRINCIPALE = "#1e3a5f"
@@ -37,6 +39,25 @@ class FenetrePrincipale(tk.Tk):
             self._ecran.destroy()
         self._ecran = ecran
         ecran.pack(fill="both", expand=True)
+
+    def report_callback_exception(
+        self,
+        exc: type[BaseException],
+        val: BaseException,
+        tb: TracebackType | None,
+    ) -> None:
+        """Appelée par Tkinter quand un clic provoque une erreur IMPRÉVUE.
+
+        Les erreurs métier (KampusBankError) sont déjà attrapées par les
+        contrôleurs. Ici, il s'agit d'un bug : on l'écrit dans le terminal pour
+        le corriger, et on prévient l'utilisateur au lieu de ne rien afficher.
+        """
+        traceback.print_exception(exc, val, tb)
+        messagebox.showerror(
+            "KampusBank",
+            f"Erreur inattendue : {val}\nL'action n'a pas pu aboutir.",
+            parent=self,
+        )
 
     def _configurer_styles(self) -> None:
         """Définit l'apparence des widgets ttk (couleurs, polices)."""

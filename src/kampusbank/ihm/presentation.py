@@ -10,18 +10,16 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from kampusbank.domaine.compte import CompteBancaire
+
+# formater_montant est écrite une seule fois, dans le domaine : les messages
+# d'erreur et l'interface écrivent les montants de la même façon (EC5).
+# Le "as" indique à mypy qu'on la propose aussi aux autres modules de l'interface.
+from kampusbank.domaine.montants import formater_montant as formater_montant
 from kampusbank.domaine.transaction import Transaction
 from kampusbank.domaine.utilisateur import User
 from kampusbank.service.administration import Statistiques
 
 # --- Mise en forme --------------------------------------------------------------------
-
-
-def formater_montant(montant: Decimal) -> str:
-    """1094.1 -> "1 094,10 €" (format français)."""
-    texte = f"{montant:,.2f}"  # "1,094.10"
-    texte = texte.replace(",", " ").replace(".", ",")  # "1 094,10"
-    return f"{texte} €"
 
 
 def formater_montant_signe(montant: Decimal) -> str:

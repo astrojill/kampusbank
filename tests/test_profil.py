@@ -10,6 +10,7 @@ from kampusbank.domaine.exceptions import (
     EmailDejaUtiliseError,
     MotDePasseInvalideError,
     TelephoneInvalideError,
+    UtilisateurIntrouvableError,
 )
 from kampusbank.domaine.utilisateur import User
 from kampusbank.persistance.depot_json import DepotJson
@@ -113,3 +114,11 @@ def test_rg16_nouveau_mot_de_passe_trop_faible(
 ) -> None:
     with pytest.raises(MotDePasseInvalideError):
         service_profil.changer_mot_de_passe(MOT_DE_PASSE_ALICE, "faible")
+
+
+def test_profil_d_un_utilisateur_supprime(
+    service_profil: ServiceProfil, depot: DepotJson, alice_connectee: User
+) -> None:
+    depot.supprimer_utilisateur(alice_connectee.id)
+    with pytest.raises(UtilisateurIntrouvableError):
+        service_profil.consulter_profil()

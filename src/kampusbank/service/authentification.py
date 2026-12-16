@@ -109,19 +109,24 @@ class ServiceAuthentification:
         self._session.fermer()
 
     def initialiser_admin(self, config_admin: ConfigAdminInitial) -> None:
-        """Crée l'administrateur initial décrit dans la configuration, s'il n'existe pas.
+        """Crée l'administrateur initial décrit dans la configuration, s'il n'en existe aucun.
 
-        Appelé au démarrage de l'application. Si l'administrateur existe déjà,
+        Appelé au démarrage de l'application. Dès qu'un administrateur existe,
         rien ne se passe : on peut donc l'appeler à chaque lancement.
+
+        On teste "existe-t-il un administrateur ?" et non "l'email de la
+        configuration existe-t-il ?" : sinon, un administrateur qui change son
+        email dans son profil ferait recréer, au lancement suivant, un second
+        administrateur avec le mot de passe par défaut.
         """
-        if self._depot.trouver_utilisateur_par_email(config_admin.email) is not None:
+        if any(utilisateur.admin for utilisateur in self._depot.lister_utilisateurs()):
             return
         valider_mot_de_passe(config_admin.mot_de_passe)
         admin = User(
             id=self._depot.nouvel_id_utilisateur(),
             nom=config_admin.nom,
             prenom=config_admin.prenom,
-            email=config_admin.email,
+            email=verifier_email_disponible(self._depot, config_admin.email),
             telephone=config_admin.telephone,
             adresse=config_admin.adresse,
             date_naissance=config_admin.date_naissance,

@@ -79,6 +79,8 @@ def valider_iban(iban: str) -> str:
     "fr76 kpbk 1234..." devient "FR76-KPBK-1234-...".
     """
     compact = iban.strip().upper().replace("-", "").replace(" ", "")
+    if compact == "":
+        raise IbanInvalideError("Saisissez l'IBAN du compte destinataire.")
     if not MOTIF_IBAN_COMPACT.match(compact):
         raise IbanInvalideError(
             f"L'IBAN « {iban} » n'a pas le format FR76-KPBK-XXXX-XXXX-XXXX-XXXX-XXX."
@@ -116,7 +118,8 @@ def valider_date_naissance(date_naissance: date, aujourd_hui: date | None = None
 def valider_montant(montant: str | int | Decimal) -> Decimal:
     """RG17 : vérifie qu'un montant est un nombre positif à 2 décimales au maximum.
 
-    On accepte un texte (saisie de l'interface, avec point ou virgule), un entier
+    On accepte un texte (saisie de l'interface, avec point ou virgule, espaces
+    entre les milliers autorisés), un entier
     ou un Decimal. Les float sont refusés : 0.1 + 0.2 ne vaut pas 0.3 en
     virgule flottante, ce qui est inacceptable pour de l'argent.
 
@@ -127,7 +130,11 @@ def valider_montant(montant: str | int | Decimal) -> Decimal:
         raise MontantInvalideError("Le montant doit être un nombre.")
 
     if isinstance(montant, str):
-        texte = montant.strip().replace(",", ".")
+        # "1 000,50" -> "1000.50" : on retire les espaces (y compris insécables)
+        # qui séparent les milliers, et la virgule devient un point.
+        texte = "".join(montant.split()).replace("\u202f", "").replace(",", ".")
+        if texte == "":
+            raise MontantInvalideError("Saisissez un montant.")
         try:
             valeur = Decimal(texte)
         except InvalidOperation:

@@ -205,3 +205,10 @@ def test_rg6_compte_non_vide_non_supprimable() -> None:
     compte.crediter(Decimal("0.01"))
     with pytest.raises(CompteNonVideError):
         compte.verifier_suppression_possible()
+
+
+def test_message_avec_montants_en_francais() -> None:
+    compte = nouveau_compte()
+    compte.crediter(Decimal("1234.5"))
+    with pytest.raises(SoldeInsuffisantError, match="1 234,50 € disponibles, 2 000,00 € demandés"):
+        compte.debiter(Decimal("2000"))

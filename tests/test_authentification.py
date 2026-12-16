@@ -1,5 +1,6 @@
 """Tests de l'inscription, de la connexion et du contrôle d'accès (RG1 à RG3, RG14 à RG16)."""
 
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -255,3 +256,28 @@ def test_admin_initial_cree_une_seule_fois(
     assert admin.admin is True
     assert admin.mot_de_passe_hash != "Admin1234"
     assert hacheur.verifier("Admin1234", admin.mot_de_passe_hash)
+
+
+def test_pas_de_second_admin_si_l_admin_change_d_email(
+    service_auth: ServiceAuthentification, depot: DepotJson, hacheur: HacheurMotDePasse
+) -> None:
+    """Bug corrigé : l'admin qui change d'email ne doit pas faire recréer un admin."""
+    service_auth.initialiser_admin(CONFIG_ADMIN)
+    admin = depot.trouver_utilisateur_par_email(CONFIG_ADMIN.email)
+    assert admin is not None
+    admin.email = "chef@kampusbank.fr"
+    depot.enregistrer_utilisateur(admin)
+
+    service_auth.initialiser_admin(CONFIG_ADMIN)  # lancement suivant de l'application
+
+    admins = [u for u in depot.lister_utilisateurs() if u.admin]
+    assert [a.email for a in admins] == ["chef@kampusbank.fr"]
+
+
+def test_admin_initial_avec_l_email_d_un_client(
+    service_auth: ServiceAuthentification, alice: User
+) -> None:
+    """Si un client utilise déjà l'email prévu pour l'admin, on refuse clairement."""
+    config = replace(CONFIG_ADMIN, email=alice.email)
+    with pytest.raises(EmailDejaUtiliseError):
+        service_auth.initialiser_admin(config)

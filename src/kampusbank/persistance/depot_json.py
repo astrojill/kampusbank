@@ -11,7 +11,8 @@ Toutes les données tiennent dans un seul fichier JSON :
 
 Fonctionnement :
 - au démarrage, le fichier est lu une fois et gardé en mémoire (dictionnaires) ;
-- à chaque modification, tout le fichier est réécrit ;
+- à chaque modification, tout le fichier est réécrit, en "tout ou rien"
+  (voir ``_ecrire``) ;
 - les objets métier (User...) sont reconstruits à chaque lecture : on renvoie
   donc toujours des copies (voir la classe Depot).
 
@@ -20,6 +21,7 @@ C'est le SEUL endroit du projet qui importe le module json (EC1).
 
 import copy
 import json
+from collections.abc import Callable
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -31,7 +33,7 @@ from kampusbank.domaine.transaction import Transaction, TypeTransaction
 from kampusbank.domaine.utilisateur import User
 from kampusbank.persistance.depot import Depot
 
-# Listes d'objets enregistrées dans le fichier (d'autres s'ajouteront aux étapes suivantes)
+# Listes d'objets enregistrées dans le fichier
 COLLECTIONS = ("utilisateurs", "comptes", "transactions")
 
 
@@ -54,18 +56,44 @@ class DepotJson(Depot):
                 raise PersistanceError(
                     f"Le fichier de données {self._fichier} est abîmé : {erreur}"
                 ) from None
-            if not isinstance(donnees, dict):
-                raise PersistanceError(f"Le fichier de données {self._fichier} est abîmé.")
+            except OSError as erreur:  # fichier illisible (droits, verrou...)
+                raise PersistanceError(
+                    f"Impossible de lire le fichier de données {self._fichier} : {erreur}"
+                ) from None
         else:
             donnees = {}
 
         # Complète les parties manquantes (fichier neuf, ou créé par une version
-        # précédente du programme qui n'avait pas encore toutes les collections).
+        # précédente du programme qui n'avait pas encore toutes les collections),
+        # et vérifie que chaque partie a la bonne forme.
+        abime = PersistanceError(f"Le fichier de données {self._fichier} est abîmé.")
+        if not isinstance(donnees, dict):
+            raise abime
         donnees.setdefault("compteurs", {})
+        if not isinstance(donnees["compteurs"], dict):
+            raise abime
         for collection in COLLECTIONS:
             donnees.setdefault(collection, [])
+            if not isinstance(donnees[collection], list):
+                raise abime
             donnees["compteurs"].setdefault(collection, 0)
         return donnees
+
+    def _ecrire(self, modifier: Callable[[], None]) -> None:
+        """Applique une modification aux données, puis réécrit le fichier : tout ou rien.
+
+        On garde une copie des données avant de les modifier. Si l'écriture du
+        fichier échoue (disque plein, fichier verrouillé...), on remet la copie
+        en place et on lève une PersistanceError : les données en mémoire
+        restent identiques à celles du fichier.
+        """
+        avant = copy.deepcopy(self._donnees)
+        try:
+            modifier()
+            self._sauvegarder()
+        except OSError as erreur:
+            self._donnees = avant
+            raise PersistanceError(f"Enregistrement impossible : {erreur}") from None
 
     def _sauvegarder(self) -> None:
         """Réécrit tout le fichier JSON.
@@ -117,13 +145,12 @@ class DepotJson(Depot):
 
     def enregistrer_utilisateur(self, utilisateur: User) -> None:
         """Ajoute l'utilisateur, ou le met à jour s'il existe déjà (même id)."""
-        self._ajouter_ou_remplacer("utilisateurs", _utilisateur_vers_dict(utilisateur))
-        self._sauvegarder()
+        donnees = _utilisateur_vers_dict(utilisateur)
+        self._ecrire(lambda: self._ajouter_ou_remplacer("utilisateurs", donnees))
 
     def supprimer_utilisateur(self, id_utilisateur: int) -> None:
         """Supprime l'utilisateur ayant cet identifiant (s'il existe)."""
-        self._retirer("utilisateurs", id_utilisateur)
-        self._sauvegarder()
+        self._ecrire(lambda: self._retirer("utilisateurs", id_utilisateur))
 
     # --- Comptes bancaires ------------------------------------------------------
 
@@ -156,13 +183,12 @@ class DepotJson(Depot):
 
     def enregistrer_compte(self, compte: CompteBancaire) -> None:
         """Ajoute le compte, ou le met à jour s'il existe déjà (même id)."""
-        self._ajouter_ou_remplacer("comptes", _compte_vers_dict(compte))
-        self._sauvegarder()
+        donnees = _compte_vers_dict(compte)
+        self._ecrire(lambda: self._ajouter_ou_remplacer("comptes", donnees))
 
     def supprimer_compte(self, id_compte: int) -> None:
         """Supprime le compte ayant cet identifiant (s'il existe)."""
-        self._retirer("comptes", id_compte)
-        self._sauvegarder()
+        self._ecrire(lambda: self._retirer("comptes", id_compte))
 
     # --- Transactions -------------------------------------------------------------
 
@@ -180,20 +206,19 @@ class DepotJson(Depot):
     ) -> None:
         """Enregistre d'un seul coup des comptes modifiés et de nouvelles transactions (RG11).
 
-        On garde une copie des données avant de les modifier. Si l'écriture du
-        fichier échoue, on remet la copie en place : en mémoire comme sur le
-        disque, c'est tout ou rien.
+        Tout passe par ``_ecrire`` : une seule écriture du fichier, et en cas
+        d'échec, rien n'est gardé, ni en mémoire ni sur le disque.
         """
-        avant = copy.deepcopy(self._donnees)
-        try:
-            for compte in comptes:
-                self._ajouter_ou_remplacer("comptes", _compte_vers_dict(compte))
-            for transaction in transactions:
-                self._ajouter_ou_remplacer("transactions", _transaction_vers_dict(transaction))
-            self._sauvegarder()
-        except OSError as erreur:
-            self._donnees = avant
-            raise PersistanceError(f"Enregistrement impossible : {erreur}") from None
+        donnees_comptes = [_compte_vers_dict(compte) for compte in comptes]
+        donnees_transactions = [_transaction_vers_dict(t) for t in transactions]
+
+        def appliquer() -> None:
+            for donnees in donnees_comptes:
+                self._ajouter_ou_remplacer("comptes", donnees)
+            for donnees in donnees_transactions:
+                self._ajouter_ou_remplacer("transactions", donnees)
+
+        self._ecrire(appliquer)
 
     # --- Outils communs à toutes les collections ----------------------------------
 

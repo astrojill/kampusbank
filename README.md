@@ -68,11 +68,16 @@ une annulation et un compte bloqué.
 ## Tests et vérifications
 
 ```powershell
-pytest                  # tests automatisés (295 tests)
+pytest                  # tests automatisés (320 tests)
+pytest --cov            # les mêmes, avec la couverture de code (99 %)
 mypy                    # vérification des types (mode strict)
 ruff check .            # PEP 8, imports, docstrings
 ruff format --check .   # mise en forme
 ```
+
+La couverture est mesurée sur tout le code sauf les fenêtres Tkinter
+(`ihm/vues/`, `ihm/controleurs/`, `ihm/fenetre.py`, `__main__.py`), qui ne
+peuvent pas être testées sans écran et ont été vérifiées à la main.
 
 Les tests n'utilisent jamais le vrai fichier de données : chacun travaille dans
 un dossier temporaire (`tmp_path`). Chaque règle de gestion RG1 à RG17 a au
@@ -122,6 +127,18 @@ L'interface n'appelle que les services ; les vues ne connaissent que du texte.
 | RG8 à RG12 (opérations) | `service/operations.py`, `domaine/compte.py` |
 | RG13 (annulation) | `service/operations.py` (`annuler_derniere_operation`) |
 | RG14 à RG17 (validation) | `domaine/validation.py` |
+
+## Documentation (`docs/`)
+
+| Fichier | Contenu |
+|---|---|
+| `diagramme_classes_complet.png` | Diagramme de classes UML de toute l'application |
+| `diagramme_classes.puml` | Sa source PlantUML (aperçu dans VS Code avec l'extension « PlantUML ») |
+| `uml_modele_metier.png` | Diagramme de classes du modèle métier (domaine) |
+| `uml_services_persistance_ihm.png` | Diagramme des services, de la persistance et de l'interface |
+| `hierarchie_exceptions.png` | Arbre des exceptions métier |
+
+Le dossier de conception (EC1 à EC10) est fourni à part, en PDF ou Word.
 
 ## Choix de conception à connaître
 

@@ -1,7 +1,7 @@
 """Tests du hachage des mots de passe (RG1).
 
-Le test complet de RG1 ("haché automatiquement AVANT d'être enregistré") sera
-ajouté avec le service d'inscription, à l'étape 2.
+Le test "haché automatiquement AVANT d'être enregistré" est dans
+test_authentification.py (test_rg1_mot_de_passe_hache_avant_enregistrement).
 """
 
 from kampusbank.service.hachage import HacheurMotDePasse

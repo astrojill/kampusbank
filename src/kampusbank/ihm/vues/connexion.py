@@ -50,7 +50,8 @@ class VueConnexion(VueBase):
             command=on_inscription,
         ).grid(row=5, column=0, columnspan=2)
 
-        # La touche Entrée valide aussi le formulaire
+        # Entrée dans l'email passe au mot de passe ; Entrée dans le mot de passe valide
+        self._email.bind("<Return>", lambda _evenement: self._mot_de_passe.focus_set())
         self._mot_de_passe.bind("<Return>", lambda _evenement: self._valider())
         self._email.insert(0, email_initial)
         (self._mot_de_passe if email_initial else self._email).focus_set()

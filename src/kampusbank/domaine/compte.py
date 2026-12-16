@@ -32,6 +32,7 @@ from kampusbank.domaine.exceptions import (
     SoldeInsuffisantError,
     TypeCompteInconnuError,
 )
+from kampusbank.domaine.montants import formater_montant
 from kampusbank.domaine.validation import valider_iban, valider_montant
 
 ZERO = Decimal("0.00")
@@ -169,7 +170,7 @@ class CompteBancaire(ABC):
         plafond = self.plafond
         if plafond is not None and self._solde + montant > plafond:
             raise PlafondCompteDepasseError(
-                f"Le plafond du {self.LIBELLE} ({plafond} €) serait dépassé."
+                f"Le plafond du {self.LIBELLE} ({formater_montant(plafond)}) serait dépassé."
             )
         self._solde += montant
 
@@ -183,7 +184,8 @@ class CompteBancaire(ABC):
         montant = valider_montant(montant)
         if montant > self._solde:
             raise SoldeInsuffisantError(
-                f"Solde insuffisant : {self._solde} € disponibles, {montant} € demandés."
+                f"Solde insuffisant : {formater_montant(self._solde)} disponibles, "
+                f"{formater_montant(montant)} demandés."
             )
         self._solde -= montant
 
@@ -202,7 +204,7 @@ class CompteBancaire(ABC):
         if self._solde != ZERO:
             raise CompteNonVideError(
                 f"Le compte ne peut être supprimé que si son solde vaut 0,00 € "
-                f"(solde actuel : {self._solde} €)."
+                f"(solde actuel : {formater_montant(self._solde)})."
             )
 
     def _verifier_actif(self) -> None:

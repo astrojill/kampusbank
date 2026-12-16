@@ -16,6 +16,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",
+    "pytest-cov>=5.0",
     "mypy>=1.10",
     "ruff>=0.5",
 ]
@@ -25,6 +26,21 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.coverage.run]
+# Mesure de couverture : pytest --cov
+source = ["kampusbank"]
+# Les fenêtres Tkinter (vues, contrôleurs, fenêtre, lancement) ne peuvent pas être
+# testées sans écran : elles sont vérifiées à la main et exclues de la mesure.
+omit = [
+    "*/kampusbank/ihm/vues/*",
+    "*/kampusbank/ihm/controleurs/*",
+    "*/kampusbank/ihm/fenetre.py",
+    "*/kampusbank/__main__.py",
+]
+
+[tool.coverage.report]
+show_missing = true
 
 [tool.mypy]
 python_version = "3.12"

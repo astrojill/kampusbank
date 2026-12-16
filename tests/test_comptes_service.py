@@ -14,6 +14,7 @@ from kampusbank.domaine.exceptions import (
     CompteBloqueError,
     CompteIntrouvableError,
     CompteNonVideError,
+    KampusBankError,
     TypeCompteInconnuError,
 )
 from kampusbank.domaine.utilisateur import User
@@ -27,7 +28,7 @@ FORMAT_RG4 = re.compile(r"^FR76-KPBK-\d{4}-\d{4}-\d{4}-\d{4}-\d{3}$")
 
 
 def crediter_directement(depot: DepotJson, id_compte: int, montant: str) -> None:
-    """Met de l'argent sur un compte sans passer par les opérations (étape 4)."""
+    """Met de l'argent sur un compte sans passer par le service des opérations."""
     compte = depot.trouver_compte(id_compte)
     assert compte is not None
     compte.crediter(Decimal(montant))
@@ -245,3 +246,20 @@ def test_bloquer_un_compte_inexistant(
     connecter_admin(service_auth)
     with pytest.raises(CompteIntrouvableError):
         service_comptes.bloquer_compte(999)
+
+
+class HasardBloque(random.Random):
+    """Faux générateur qui tire toujours 0 : il produit toujours le même IBAN."""
+
+    def randint(self, a: int, b: int) -> int:
+        return 0
+
+
+def test_rg4_iban_impossible_a_generer(
+    depot: DepotJson, session: Session, alice_connectee: User
+) -> None:
+    """Si tous les tirages donnent un IBAN déjà pris, le service s'arrête proprement."""
+    service = ServiceComptes(depot, session, HasardBloque())
+    service.ouvrir_compte("COURANT")  # prend l'IBAN FR76-KPBK-0000-...
+    with pytest.raises(KampusBankError, match="IBAN unique"):
+        service.ouvrir_compte("COURANT")

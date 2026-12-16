@@ -99,7 +99,7 @@ class ServiceComptes:
 
         Si le compte appartient à quelqu'un d'autre, on répond "introuvable"
         plutôt que "interdit" : on ne révèle pas qu'il existe.
-        Utilisé aussi par le service des opérations (étape 4).
+        Utilisé aussi par le service des opérations.
         """
         client = self._session.exiger_connexion()
         compte = self._depot.trouver_compte(id_compte)
